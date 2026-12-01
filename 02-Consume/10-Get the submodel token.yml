@@ -14,8 +14,38 @@ runtime:
   scripts:
     - type: before-request
       code: |-
+        // Bruno keeps runtime variables per session. When this request is sent on its own, find the EDR here:
+        // by the negotiation of 02-Consume/08 and 09, or else by this run's asset id.
         if (!bru.getVar("pti_transfer_id")) {
-          throw new Error("No submodel EDR yet: send 02-Consume/09 first.");
+          const by = bru.getVar("pti_negotiation_id")
+            ? { field: "contractNegotiationId", value: bru.getVar("pti_negotiation_id") }
+            : (bru.getVar("pti_asset_id") ? { field: "assetId", value: bru.getVar("pti_asset_id") } : null);
+          if (!by) {
+            throw new Error("No EDR for this run yet: run 01-Provide and then 02-Consume/08 and 09 first (or Runner → Run the collection).");
+          }
+          // a negotiation started a moment ago may not have produced its EDR yet: ask up to 20 times, 2 s apart
+          let rows = [];
+          for (let attempt = 1; attempt <= 20 && rows.length === 0; attempt++) {
+            if (attempt > 1) { await bru.sleep(2000); }
+            const r = await bru.sendRequest({
+              method: "POST",
+              url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+              headers: { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" },
+              data: {
+                "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+                "@type": "QuerySpec",
+                "sortField": "createdAt",
+                "sortOrder": "DESC",
+                "filterExpression": [ { "@type": "Criterion", "operandLeft": by.field, "operator": "=", "operandRight": by.value } ]
+              }
+            });
+            rows = (r && Array.isArray(r.data)) ? r.data : [];
+          }
+          if (rows.length === 0) {
+            throw new Error("No EDR found for " + by.field + " " + by.value + ": send 02-Consume/08 and 09 first.");
+          }
+          bru.setVar("pti_transfer_id", rows[0].transferProcessId);
+          bru.setVar("pti_agreement_id", rows[0].agreementId);
         }
     - type: tests
       code: |-

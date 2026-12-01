@@ -27,6 +27,7 @@ runtime:
         if (!bru.getVar("pti_negotiation_id")) {
           throw new Error("No negotiation yet: send 02-Consume/08 first.");
         }
+        bru.setVar("pti_transfer_id", "");
     - type: after-response
       code: |-
         // Negotiation and transfer take a few seconds: ask the consumer connector again, up to 20 times, 2 s apart.

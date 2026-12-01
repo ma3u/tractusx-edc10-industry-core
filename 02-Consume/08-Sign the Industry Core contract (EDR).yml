@@ -50,6 +50,7 @@ runtime:
       code: |-
         test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
         bru.setVar("pti_negotiation_id", res.getBody()["@id"]);
+        bru.setVar("pti_transfer_id", "");
 
 settings:
   encodeUrl: false
