@@ -1,0 +1,41 @@
+info:
+  name: 04-Get the registry address and token
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/edrs/{{dtr_transfer_id}}/dataaddress?auto_refresh=true"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_transfer_id")) {
+          throw new Error("No registry EDR yet: send 02-Consume/03 first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("endpoint is Bob's data plane", function () { expect(b.endpoint).to.contain(bru.getEnvVar("dataplane_internal")); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        if (b.endpoint && b.authorization) {
+          bru.setVar("dtr_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+          bru.setVar("dtr_token", b.authorization);
+        }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`GET /v4/edrs/{transfer}/dataaddress`).
+
+  **What:** the registry's address on Bob's data plane and the access token. The address is the one inside the stack
+  (`tx-data-proxy:8080`); the script rewrites it to the port published on this machine.

@@ -1,0 +1,53 @@
+info:
+  name: 02-Offer the registry as an asset
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/assets"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "Asset",
+        "@id": "{{dtr_asset_id}}",
+        "properties": {
+          "description": "Bob's Digital Twin Registry",
+          "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#DigitalTwinRegistry" },
+          "https://w3id.org/catenax/ontology/common#version": "3.0"
+        },
+        "dataAddress": {
+          "@type": "DataAddress",
+          "type": "HttpData",
+          "baseUrl": "{{dtr_internal}}",
+          "proxyPath": "true",
+          "proxyQueryParams": "true",
+          "proxyMethod": "true",
+          "proxyBody": "true"
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("id matches dtr_asset_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("dtr_asset_id")); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/assets`).
+
+  **What:** partners reach the registry **only through the connector**. The asset is typed
+  `dct:type = cx-taxo:DigitalTwinRegistry`, so a partner can find it in the catalog without knowing its id.
+  Path, query, method and body of the partner's call are passed on (`proxy*: true`), so the whole AAS API is usable.

@@ -1,0 +1,72 @@
+info:
+  name: 09-Wait for the Industry Core EDR
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/edrs/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "QuerySpec",
+        "filterExpression": [
+          { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": "{{pti_negotiation_id}}" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("pti_negotiation_id")) {
+          throw new Error("No negotiation yet: send 02-Consume/08 first.");
+        }
+    - type: after-response
+      code: |-
+        // Negotiation and transfer take a few seconds: ask the consumer connector again, up to 20 times, 2 s apart.
+        function pick(rows) {
+          if (Array.isArray(rows) && rows.length > 0) {
+            bru.setVar("pti_transfer_id", rows[0].transferProcessId);
+            bru.setVar("pti_agreement_id", rows[0].agreementId);
+            return true;
+          }
+          return false;
+        }
+        let attempt = 1;
+        let ready = pick(res.getBody());
+        while (!ready && attempt < 20) {
+          await bru.sleep(2000);
+          attempt += 1;
+          const r = await bru.sendRequest({
+            method: "POST",
+            url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" },
+            data: {
+              "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+              "@type": "QuerySpec",
+              "filterExpression": [ { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": bru.getVar("pti_negotiation_id") } ]
+            }
+          });
+          ready = pick(r && r.data);
+        }
+        bru.setVar("pti_poll_attempt", attempt);
+        bru.setVar("pti_edr_ready", ready ? "yes" : "no");
+    - type: tests
+      code: |-
+        test("EDR ready (after " + bru.getVar("pti_poll_attempt") + " request(s))", function () { expect(bru.getVar("pti_edr_ready")).to.equal("yes"); });
+        test("contract agreed", function () { expect(bru.getVar("pti_agreement_id")).to.be.a("string").and.not.empty; });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** waits for the agreement and the EDR of the submodel transfer.

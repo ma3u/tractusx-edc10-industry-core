@@ -1,0 +1,35 @@
+info:
+  name: 01-The registry answers
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dtr_api}}/shell-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("an AAS registry page (result + paging_metadata)", function () {
+          expect(res.getBody()).to.have.property("result");
+          expect(res.getBody()).to.have.property("paging_metadata");
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his own Digital Twin Registry, directly (`GET /api/v3/shell-descriptors`, `localhost:14243`).
+
+  **What:** the registry is the Industry Core's index: one **digital twin** (AAS shell descriptor) per part type or part,
+  with the ids partners search by and the **submodels** that hold the data.
+
+  **Look at:** `Edc-Bpn` names the caller. Bob's own BPN is the owning tenant, so he sees everything.

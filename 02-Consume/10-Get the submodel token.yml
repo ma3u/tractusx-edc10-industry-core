@@ -1,0 +1,36 @@
+info:
+  name: 10-Get the submodel token
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/edrs/{{pti_transfer_id}}/dataaddress?auto_refresh=true"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("pti_transfer_id")) {
+          throw new Error("No submodel EDR yet: send 02-Consume/09 first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        test("the twin's href is on the data plane of this EDR", function () { expect(bru.getVar("submodel_href").indexOf(b.endpoint)).to.equal(0); });
+        if (b.authorization) { bru.setVar("pti_token", b.authorization); }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the access token for the submodel. The test checks that the `href` from the twin lies on the data plane
+  the EDR names, so the token fits the address.

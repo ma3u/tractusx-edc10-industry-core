@@ -1,0 +1,27 @@
+info:
+  name: 02-Consume
+  type: folder
+  seq: 3
+
+request: {}
+
+docs:
+  content: |-
+    # 02 · Consume: Alice finds the twin and reads its data
+
+    **Actor: consumer Alice** (`BPNL000000000002`). She knows Bob's connector and the part number, nothing else.
+
+    ```
+    01 catalog: which asset is Bob's registry?        (dct:type = DigitalTwinRegistry)
+    02–04 contract + EDR for the registry             (cx.core.digitalTwinRegistry:1)
+    05 lookup by manufacturerPartId ── through Bob's data plane ──> twin id
+    06 read the twin ─────────────────────────────────────────────> submodel PartTypeInformation:
+                                                                      href + asset id + Bob's DSP endpoint
+    07 catalog: the PartTypeInformation offer          (asset id from the twin)
+    08–10 contract + EDR for the submodel              (cx.core.industrycore:1)
+    11 GET href with the token ───────────────────────────────────> the PartTypeInformation
+    ```
+
+    Everything Alice reads from Bob goes **through his data plane** with a token from a contract. The registry sees
+    Alice's BPN (`Edc-Bpn`, set by the data plane) and shows her only the ids meant for her.
+  type: text/markdown

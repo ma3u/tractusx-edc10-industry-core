@@ -1,0 +1,56 @@
+info:
+  name: 07-Find the PartTypeInformation offer
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/catalog/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{submodel_dsp}}",
+        "counterPartyId": "{{provider_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{submodel_asset_from_twin}}" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("submodel_asset_from_twin")) {
+          throw new Error("No twin read yet: send 02-Consume/06 first.");
+        }
+    - type: tests
+      code: |-
+        const ds = [].concat(res.getBody().dataset || []);
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("exactly one dataset: the asset named in the twin", function () {
+          expect(ds.length).to.equal(1);
+          expect(ds[0]["@id"] || ds[0].id).to.equal(bru.getVar("submodel_asset_from_twin"));
+        });
+        test("offer carries the Industry Core usage purpose", function () { expect(JSON.stringify(ds[0].hasPolicy)).to.contain("cx.core.industrycore:1"); });
+        bru.setVar("pti_offer_id", [].concat(ds[0].hasPolicy)[0]["@id"]);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector → the connector named in the twin (`dspEndpoint`).
+
+  **What:** the asset id and the connector come **from the twin**, not from Alice's own knowledge.

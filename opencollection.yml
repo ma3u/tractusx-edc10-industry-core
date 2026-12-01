@@ -1,0 +1,46 @@
+opencollection: 1.0.0
+
+info:
+  name: Tractus-X EDC 1.0 Industry Core
+docs:
+  content: |-
+      # Industry Core on Tractus-X EDC 1.0: end to end
+
+      **Bob (provider, BPNL000000000001)** publishes a part type the Industry Core way: a **digital twin** in his Digital Twin
+      Registry with a **PartTypeInformation** submodel, both offered through his connector. **Alice (consumer, BPNL000000000002)**
+      knows only Bob's connector and the part number. She finds the registry in Bob's catalog, the twin by part number, the
+      submodel in the twin, and fetches it under an Industry Core contract.
+
+      Everything runs on the local **Tractus-X EDC 1.0 stack** (`edc-1.0-stack/`, docker compose project `tx-edc10`):
+      two Tractus-X connectors on Eclipse EDC 1.0.0-RC8 (Management API v4), IdentityHub/IssuerService 1.0, siglet + `tx-data-proxy`
+      as data plane, Digital Twin Registry 0.12.0.
+
+      ## How to use it
+      1. Start the stack: `edc-1.0-stack/stack.sh up`.
+      2. Select the environment **edc10-local** (top right).
+      3. **Runner → Run** (38 requests, about 20 s), or request by request with *Send*: 00 → 01 → 02 → 03 → 04.
+         Each request's **Docs** tab explains it; **Tests** shows what was checked.
+
+      ## What is tested
+
+      | Folder | Positive / negative | Checks |
+      |---|---|---|
+      | 00-Preflight | positive | registry answers, pull data planes registered |
+      | 01-Provide | positive | submodel, registry + submodel assets, access and usage policies, 2 offers, twin registered |
+      | 02-Consume | positive | registry found by `dct:type`, registry contract, twin found by part number and read through the data plane, submodel found from the twin, Industry Core contract, PartTypeInformation fetched and checked |
+      | 03-Refusals | negative | no token / forged token: 401; unknown twin: 404; PartInstance lookup: no twin; id for another customer hidden; unshared partner finds nothing; wrong usage purpose: negotiation TERMINATED; unpublished asset: not in the catalog |
+      | 04-Cleanup | positive | twin, offers and policies removed; referenced assets kept (409) |
+
+      ## Words
+      - **Digital twin (AAS shell descriptor)**: the registry entry of a part type or part: its ids (`specificAssetIds`) and submodels.
+      - **specificAssetId / externalSubjectId**: an id partners search by, and the BPN it is shared with (`PUBLIC_READABLE` = everyone).
+      - **Submodel descriptor**: semantic id of the aspect plus where to get it: `href`, and `subprotocolBody` = asset id + DSP endpoint.
+      - **EDR**: Endpoint Data Reference, the data plane address plus a short-lived token.
+      - **Edc-Bpn**: header the provider's data plane adds with the consumer's BPN; the registry filters the twins by it.
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

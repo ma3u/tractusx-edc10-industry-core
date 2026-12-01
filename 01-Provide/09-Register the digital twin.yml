@@ -1,0 +1,75 @@
+info:
+  name: 09-Register the digital twin
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{twin_id}}",
+        "idShort": "sensor-housing-{{run_id}}",
+        "globalAssetId": "{{twin_id}}",
+        "specificAssetIds": [
+          { "name": "manufacturerId", "value": "{{provider_bpn}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "manufacturerPartId", "value": "{{part_id}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "digitalTwinType", "value": "PartType",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "customerPartId", "value": "{{customer_part_id}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{other_bpn}}" } ] } }
+        ],
+        "submodelDescriptors": [
+          {
+            "id": "{{submodel_id}}",
+            "idShort": "PartTypeInformation",
+            "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation" } ] },
+            "endpoints": [
+              {
+                "interface": "SUBMODEL-3.0",
+                "protocolInformation": {
+                  "href": "{{dataplane_internal}}/provider/{{submodel_id}}/submodel",
+                  "endpointProtocol": "HTTP",
+                  "endpointProtocolVersion": [ "1.1" ],
+                  "subprotocol": "DSP",
+                  "subprotocolBody": "id={{pti_asset_id}};dspEndpoint={{provider_dsp}}",
+                  "subprotocolBodyEncoding": "plain",
+                  "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+        test("id is the Catena-X id", function () { expect(res.getBody().id).to.equal(bru.getVar("twin_id")); });
+        test("one submodel: PartTypeInformation", function () { expect(res.getBody().submodelDescriptors[0].idShort).to.equal("PartTypeInformation"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his Digital Twin Registry, directly (`POST /api/v3/shell-descriptors`).
+
+  **What:** the **digital twin** of the part type (CX-0126 Industry Core: Part Type):
+  - `globalAssetId` = `catenaXId` of the submodel
+  - `specificAssetIds`: `manufacturerId` (public), `manufacturerPartId` (**Alice** only), `digitalTwinType=PartType` (public),
+    and a `customerPartId` for **another customer** (`other_bpn`). The registry hands each id only to the partner named
+    in its `externalSubjectId`.
+  - one **submodel descriptor** with the semantic id `urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation`. Its endpoint says where the data is: `href` on Bob's data plane,
+    and `subprotocolBody` = which asset to negotiate (`id=…`) at which connector (`dspEndpoint=…`).

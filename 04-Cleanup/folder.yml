@@ -1,0 +1,13 @@
+info:
+  name: 04-Cleanup
+  type: folder
+  seq: 5
+
+request: {}
+
+docs:
+  content: |-
+    # 04 · Cleanup: Bob withdraws the twin and the offers
+
+    Assets referenced by an agreement stay (409): contracts keep their history.
+  type: text/markdown

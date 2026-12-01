@@ -1,0 +1,87 @@
+info:
+  name: 01-Store the PartTypeInformation submodel
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{data_server}}/{{submodel_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "catenaXId": "{{twin_id}}",
+        "partTypeInformation": {
+          "manufacturerPartId": "{{part_id}}",
+          "nameAtManufacturer": "Sensor housing",
+          "partClassification": [
+            { "classificationStandard": "IEC", "classificationID": "61360-2:2012", "classificationDescription": "Generic part classification" }
+          ]
+        },
+        "partSitesInformationAsPlanned": [
+          { "catenaXsiteId": "BPNS000000000001", "function": "production", "functionValidFrom": "2026-01-01T00:00:00.000Z" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Fresh ids for every run, so the collection can be run again and again.
+        const run = Date.now().toString(36);
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+        // base64url without padding: how the AAS API wants ids in paths and asset ids in lookups
+        const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        const b64url = function (text) {
+          const bytes = unescape(encodeURIComponent(text));
+          let out = "";
+          for (let i = 0; i < bytes.length; i += 3) {
+            const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2);
+            out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+            if (i + 1 < bytes.length) out += B64[((b & 15) << 2) | (c >> 6)];
+            if (i + 2 < bytes.length) out += B64[c & 63];
+          }
+          return out;
+        };
+        const twin = "urn:uuid:" + uuid();
+        const part = "IC-PART-" + run.toUpperCase();
+        bru.setVar("run_id", run);
+        bru.setVar("twin_id", twin);
+        bru.setVar("twin_id_b64", b64url(twin));
+        bru.setVar("unknown_twin_b64", b64url("urn:uuid:" + uuid()));
+        bru.setVar("submodel_id", "urn:uuid:" + uuid());
+        bru.setVar("part_id", part);
+        bru.setVar("customer_part_id", "CUST-" + run.toUpperCase());
+        bru.setVar("lookup_part", b64url(JSON.stringify({ name: "manufacturerPartId", value: part })));
+        bru.setVar("lookup_part_type", b64url(JSON.stringify({ name: "digitalTwinType", value: "PartType" })));
+        bru.setVar("lookup_part_instance", b64url(JSON.stringify({ name: "digitalTwinType", value: "PartInstance" })));
+        bru.setVar("dtr_asset_id", "ic-dtr-" + run);
+        bru.setVar("pti_asset_id", "ic-pti-" + run);
+        bru.setVar("access_policy_id", "ic-access-" + run);
+        bru.setVar("dtr_policy_id", "ic-dtr-usage-" + run);
+        bru.setVar("pti_policy_id", "ic-pti-usage-" + run);
+        bru.setVar("dtr_contract_id", "ic-dtr-contract-" + run);
+        bru.setVar("pti_contract_id", "ic-pti-contract-" + run);
+        // forget everything from an earlier run
+        ["dtr_offer_id", "dtr_negotiation_id", "dtr_transfer_id", "dtr_endpoint", "dtr_token", "pti_offer_id", "pti_negotiation_id",
+         "pti_transfer_id", "pti_endpoint", "pti_token", "submodel_href", "submodel_dsp", "submodel_asset_from_twin",
+         "wrong_negotiation_id"].forEach(function (v) { bru.setVar(v, ""); });
+    - type: tests
+      code: |-
+        test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his submodel server (`POST /<submodel id>`, `localhost:19080`).
+
+  **What:** the business data: a **PartTypeInformation 1.0.0** submodel (`urn:samm:io.catenax.part_type_information:1.0.0`)
+  for one part type. `catenaXId` is the twin's id, `manufacturerPartId` the part number partners search by.
+
+  **Script:** creates fresh ids for the whole run (twin, submodel, part number, assets, policies) and the base64url forms
+  the AAS API needs.

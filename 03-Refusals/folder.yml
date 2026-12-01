@@ -1,0 +1,24 @@
+info:
+  name: 03-Refusals
+  type: folder
+  seq: 4
+
+request: {}
+
+docs:
+  content: |-
+    # 03 · Refusals: what must **not** work
+
+    Run after 02-Consume (the refusals reuse its registry token).
+
+    | Request | Expected |
+    |---|---|
+    | registry call without a token | 401 |
+    | registry call with a forged token | 401 |
+    | unknown twin | 404 |
+    | lookup for a PartInstance twin with the PartType's part number | no twin |
+    | the id Bob shared with another customer | hidden from Alice |
+    | a partner Bob did not share the twin with | finds nothing |
+    | contract with a usage purpose Bob did not offer | negotiation TERMINATED |
+    | an asset Bob never published | not in the catalog |
+  type: text/markdown

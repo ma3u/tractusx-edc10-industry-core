@@ -1,0 +1,23 @@
+info:
+  name: 01-No token, no registry
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dataplane_public}}/provider/lookup/shells?assetIds={{lookup_part}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("401 without a token", function () { expect(res.getStatus()).to.equal(401); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** Bob's data plane answers nobody without an access token from a contract.

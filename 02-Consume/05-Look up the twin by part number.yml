@@ -1,0 +1,35 @@
+info:
+  name: 05-Look up the twin by part number
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{dtr_endpoint}}/lookup/shells?assetIds={{lookup_part}}"
+  headers:
+    - name: Authorization
+      value: "{{dtr_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_token")) {
+          throw new Error("No registry token yet: send 02-Consume/04 first.");
+        }
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("exactly the twin of the part number", function () { expect(res.getBody().result).to.eql([bru.getVar("twin_id")]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → **Bob's data plane** → Bob's registry (`GET /lookup/shells?assetIds=<base64url {name, value}>`).
+
+  **What:** Alice knows the part number (`manufacturerPartId`) and asks for the twin id. The registry finds it because Bob
+  shared that id with Alice's BPN.

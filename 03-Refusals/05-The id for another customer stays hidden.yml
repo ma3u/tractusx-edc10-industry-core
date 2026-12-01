@@ -1,0 +1,45 @@
+info:
+  name: 05-The id for another customer stays hidden
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{dtr_endpoint}}/shell-descriptors/{{twin_id_b64}}"
+  headers:
+    - name: Authorization
+      value: "{{dtr_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_token")) {
+          throw new Error("No registry token yet: run 02-Consume first.");
+        }
+    - type: after-response
+      code: |-
+        const r = await bru.sendRequest({
+          method: "GET",
+          url: bru.getEnvVar("dtr_api") + "/shell-descriptors/" + bru.getVar("twin_id_b64"),
+          headers: { "Edc-Bpn": bru.getEnvVar("provider_bpn") }
+        });
+        bru.setVar("owner_view", JSON.stringify(r && r.data));
+    - type: tests
+      code: |-
+        const names = (res.getBody().specificAssetIds || []).map(function (s) { return s.name; });
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("Alice does not see customerPartId", function () { expect(names).to.not.include("customerPartId"); });
+        test("Alice does not see the other customer's value", function () { expect(JSON.stringify(res.getBody())).to.not.contain(bru.getVar("customer_part_id")); });
+        test("the twin does hold it (Bob's own view)", function () { expect(bru.getVar("owner_view")).to.contain(bru.getVar("customer_part_id")); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the twin carries a `customerPartId` that Bob shared with **another customer** (`other_bpn`). Read through the data
+  plane, as Alice, it is missing; Bob's own view (direct, as owner) shows it. The registry filters by the `Edc-Bpn` the data
+  plane sets from Alice's identity.

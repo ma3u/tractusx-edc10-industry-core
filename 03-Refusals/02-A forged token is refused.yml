@@ -1,0 +1,27 @@
+info:
+  name: 02-A forged token is refused
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{dataplane_public}}/provider/lookup/shells?assetIds={{lookup_part}}"
+  headers:
+    - name: Authorization
+      value: "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJkYXRhc2V0SWQiOiJpYy1kdHIiLCJzdWIiOiJtYWxsb3J5In0."
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("401 for an unsigned token", function () { expect(res.getStatus()).to.equal(401); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** a token Bob's data plane did not sign (`alg: none`, made-up claims) is refused: siglet checks signature,
+  expiry and that it issued the token itself.

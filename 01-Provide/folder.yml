@@ -1,0 +1,28 @@
+info:
+  name: 01-Provide
+  type: folder
+  seq: 2
+
+request: {}
+
+docs:
+  content: |-
+    # 01 · Provide: Bob publishes a part type the Industry Core way
+
+    **Actor: provider Bob** (`BPNL000000000001`).
+
+    ```
+    submodel server   PartTypeInformation 1.0.0  (urn:uuid:<submodel>)
+          ▲
+    asset ic-pti-<run>  ── usage: cx.core.industrycore:1 ──────┐
+    asset ic-dtr-<run>  ── usage: cx.core.digitalTwinRegistry:1 ┼─ access: Alice's BPN only
+          │                                                     │
+          ▼                                                     ▼
+    Digital Twin Registry                                  2 contract definitions = 2 offers
+      twin urn:uuid:<twin>  digitalTwinType=PartType, manufacturerPartId (for Alice),
+                            customerPartId (for another customer only)
+      └─ submodel descriptor PartTypeInformation → href + "id=ic-pti-<run>;dspEndpoint=<Bob's DSP>"
+    ```
+
+    Every run creates fresh ids, so the collection can run again and again.
+  type: text/markdown

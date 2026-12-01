@@ -1,0 +1,43 @@
+info:
+  name: 08-An asset Bob never published is not in the catalog
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/catalog/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "counterPartyId": "{{provider_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "ic-never-published-{{run_id}}" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no dataset", function () { expect([].concat(res.getBody().dataset || [])).to.have.length(0); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** an asset without a contract definition is not offered: the catalog stays empty.

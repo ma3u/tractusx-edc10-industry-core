@@ -1,0 +1,30 @@
+info:
+  name: 06-A partner the twin is not shared with finds nothing
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{dtr_api}}/lookup/shells?assetIds={{lookup_part}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{unknown_bpn}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no twin for that partner", function () { expect(res.getBody().result).to.eql([]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** directly at Bob's registry, with the `Edc-Bpn` header Bob's data plane would set for a partner `unknown_bpn`.
+
+  **What:** the part number was shared with Alice only, so for any other partner the lookup is empty. (No second consumer
+  connector runs in this stack, so this request plays the data plane's part.)

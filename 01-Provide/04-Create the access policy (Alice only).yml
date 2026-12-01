@@ -1,0 +1,54 @@
+info:
+  name: 04-Create the access policy (Alice only)
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/policydefinitions"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+            "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+            "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+            "https://w3id.org/edc/connector/management/v2"
+          ],
+        "@type": "PolicyDefinition",
+        "@id": "{{access_policy_id}}",
+        "policy": {
+          "@type": "Set",
+          "@id": "{{access_policy_id}}",
+          "permission": [
+            {
+              "action": "access",
+              "constraint": [ { "and": [
+              { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+              { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+              { "leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf", "rightOperand": ["{{consumer_bpn}}"] }
+              ] } ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/policydefinitions`).
+
+  **What:** **who may see** the two offers: Catena-X members under the DataExchangeGovernance framework, and only Alice's BPN.
