@@ -31,5 +31,4 @@ settings:
 docs: |-
   **Who:** Alice → **Bob's data plane** → Bob's registry (`GET /lookup/shells?assetIds=<base64url {name, value}>`).
 
-  **What:** Alice knows the part number (`manufacturerPartId`) and asks for the twin id. The registry finds it because Bob
-  shared that id with Alice's BPN.
+  **What:** Alice knows the part number (`manufacturerPartId`) and asks for the twin id. The registry finds it because Bob shared that id with Alice's BPN.

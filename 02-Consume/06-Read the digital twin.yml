@@ -52,5 +52,4 @@ settings:
 docs: |-
   **Who:** Alice → Bob's data plane → Bob's registry (`GET /shell-descriptors/<base64url twin id>`).
 
-  **What:** the twin as **Alice** sees it. Its PartTypeInformation submodel descriptor tells her the rest of the way:
-  `subprotocolBody` = which asset at which connector, `href` = where to fetch it once she holds a contract.
+  **What:** the twin as **Alice** sees it. Its PartTypeInformation submodel descriptor tells her the rest of the way: `subprotocolBody` = which asset at which connector, `href` = where to fetch it once she holds a contract.

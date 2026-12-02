@@ -29,7 +29,6 @@ settings:
 docs: |-
   **Who:** Bob → his own Digital Twin Registry, directly (`GET /api/v3/shell-descriptors`, `localhost:14243`).
 
-  **What:** the registry is the Industry Core's index: one **digital twin** (AAS shell descriptor) per part type or part,
-  with the ids partners search by and the **submodels** that hold the data.
+  **What:** the registry is the Industry Core's index: one **digital twin** (AAS shell descriptor) per part type or part, with the ids partners search by and the **submodels** that hold the data.
 
   **Look at:** `Edc-Bpn` names the caller. Bob's own BPN is the owning tenant, so he sees everything.

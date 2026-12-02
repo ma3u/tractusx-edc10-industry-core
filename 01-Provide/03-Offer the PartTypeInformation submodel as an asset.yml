@@ -48,5 +48,4 @@ settings:
 docs: |-
   **Who:** Bob → his connector (`POST /v4/assets`).
 
-  **What:** the submodel asset, typed `cx-taxo:Submodel` with the aspect's **semantic id**. It points at exactly this
-  submodel (`proxyPath: false`), so the `/submodel` suffix of the Industry Core `href` reaches the same document.
+  **What:** the submodel asset, typed `cx-taxo:Submodel` with the aspect's **semantic id**. It points at exactly this submodel (`proxyPath: false`), so the `/submodel` suffix of the Industry Core `href` reaches the same document.

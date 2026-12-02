@@ -62,5 +62,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** the access token for the submodel. The test checks that the `href` from the twin lies on the data plane
-  the EDR names, so the token fits the address.
+  **What:** the access token for the submodel. The test checks that the `href` from the twin lies on the data plane the EDR names, so the token fits the address.

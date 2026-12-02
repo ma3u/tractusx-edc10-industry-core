@@ -80,8 +80,6 @@ settings:
 docs: |-
   **Who:** Bob → his submodel server (`POST /<submodel id>`, `localhost:19080`).
 
-  **What:** the business data: a **PartTypeInformation 1.0.0** submodel (`urn:samm:io.catenax.part_type_information:1.0.0`)
-  for one part type. `catenaXId` is the twin's id, `manufacturerPartId` the part number partners search by.
+  **What:** the business data: a **PartTypeInformation 1.0.0** submodel (`urn:samm:io.catenax.part_type_information:1.0.0`) for one part type. `catenaXId` is the twin's id, `manufacturerPartId` the part number partners search by.
 
-  **Script:** creates fresh ids for the whole run (twin, submodel, part number, assets, policies) and the base64url forms
-  the AAS API needs.
+  **Script:** creates fresh ids for the whole run (twin, submodel, part number, assets, policies) and the base64url forms the AAS API needs.

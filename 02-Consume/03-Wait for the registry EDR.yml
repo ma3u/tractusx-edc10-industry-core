@@ -70,5 +70,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** waits until the registry contract is agreed and the transfer produced an **EDR**. A single Send is enough:
-  the script asks again by itself.
+  **What:** waits until the registry contract is agreed and the transfer produced an **EDR**. A single Send is enough: the script asks again by itself.

@@ -29,5 +29,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** every asset id of a lookup must match. The part number with `digitalTwinType=PartInstance` finds nothing,
-  because the twin is a **PartType** (CX-0126 keeps part types and part instances apart).
+  **What:** every asset id of a lookup must match. The part number with `digitalTwinType=PartInstance` finds nothing, because the twin is a **PartType** (CX-0126 keeps part types and part instances apart).

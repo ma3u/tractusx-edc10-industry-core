@@ -35,5 +35,4 @@ settings:
 docs: |-
   **Who:** Bob and Alice → their connectors (`GET /v4/dataplanes`).
 
-  **What:** EDC 1.0 ships no data plane. Each connector has **siglet** registered over Data Plane Signaling; it issues
-  (provider) and caches (consumer) the access tokens of pull transfers. `tx-data-proxy` serves the data behind it.
+  **What:** EDC 1.0 ships no data plane. Each connector has **siglet** registered over Data Plane Signaling; it issues (provider) and caches (consumer) the access tokens of pull transfers. `tx-data-proxy` serves the data behind it.

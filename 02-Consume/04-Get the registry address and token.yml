@@ -67,5 +67,4 @@ settings:
 docs: |-
   **Who:** Alice → her connector (`GET /v4/edrs/{transfer}/dataaddress`).
 
-  **What:** the registry's address on Bob's data plane and the access token. The address is the one inside the stack
-  (`tx-data-proxy:8080`); the script rewrites it to the port published on this machine.
+  **What:** the registry's address on Bob's data plane and the access token. The address is the one inside the stack (`tx-data-proxy:8080`); the script rewrites it to the port published on this machine.

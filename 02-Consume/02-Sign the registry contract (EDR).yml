@@ -61,5 +61,4 @@ settings:
 docs: |-
   **Who:** Alice → her connector (`POST /v4/edrs`) → Bob's connector.
 
-  **What:** contract negotiation plus transfer in one go (Tractus-X "EDR negotiation"). Bob's connector checks Alice's
-  credentials against `cx.core.digitalTwinRegistry:1`.
+  **What:** contract negotiation plus transfer in one go (Tractus-X "EDR negotiation"). Bob's connector checks Alice's credentials against `cx.core.digitalTwinRegistry:1`.

@@ -49,7 +49,6 @@ settings:
 docs: |-
   **Who:** Alice → her connector (`POST /v4/catalog/request`) → Bob's connector over DSP.
 
-  **What:** Alice filters Bob's catalog by **type**, not by id: `'http://purl.org/dc/terms/type'.'@id' = cx-taxo:DigitalTwinRegistry`.
-  That is how Industry Core consumers discover a partner's registry.
+  **What:** Alice filters Bob's catalog by **type**, not by id: `'http://purl.org/dc/terms/type'.'@id' = cx-taxo:DigitalTwinRegistry`. That is how Industry Core consumers discover a partner's registry.
 
   **Look at:** the offer id is saved as `dtr_offer_id`.

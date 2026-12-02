@@ -1,6 +1,6 @@
 variables:
   - name: provider_mgmt
-    value: http://localhost:19181/management/v4
+    value: http://127.0.0.1:19181/management/v4
   - name: provider_dsp
     value: http://provider:8082/api/v1/dsp/2025-1
   - name: provider_did
@@ -8,7 +8,7 @@ variables:
   - name: provider_bpn
     value: BPNL000000000001
   - name: consumer_mgmt
-    value: http://localhost:29181/management/v4
+    value: http://127.0.0.1:29181/management/v4
   - name: consumer_did
     value: did:web:identityhub%3A7083:consumer
   - name: consumer_bpn
@@ -20,14 +20,14 @@ variables:
   - name: connector_api_key
     value: password
   - name: dtr_api
-    value: http://localhost:14243/api/v3
+    value: http://127.0.0.1:14243/api/v3
   - name: dtr_internal
     value: http://dtr:4243/api/v3
   - name: data_server
-    value: http://localhost:19080
+    value: http://127.0.0.1:19080
   - name: data_server_internal
     value: http://submodelserver:8080
   - name: dataplane_internal
     value: http://tx-data-proxy:8080
   - name: dataplane_public
-    value: http://localhost:19190
+    value: http://127.0.0.1:19190

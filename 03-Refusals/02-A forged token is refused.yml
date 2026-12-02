@@ -23,5 +23,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** a token Bob's data plane did not sign (`alg: none`, made-up claims) is refused: siglet checks signature,
-  expiry and that it issued the token itself.
+  **What:** a token Bob's data plane did not sign (`alg: none`, made-up claims) is refused: siglet checks signature, expiry and that it issued the token itself.

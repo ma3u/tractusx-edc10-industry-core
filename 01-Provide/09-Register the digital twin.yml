@@ -68,8 +68,5 @@ docs: |-
 
   **What:** the **digital twin** of the part type (CX-0126 Industry Core: Part Type):
   - `globalAssetId` = `catenaXId` of the submodel
-  - `specificAssetIds`: `manufacturerId` (public), `manufacturerPartId` (**Alice** only), `digitalTwinType=PartType` (public),
-    and a `customerPartId` for **another customer** (`other_bpn`). The registry hands each id only to the partner named
-    in its `externalSubjectId`.
-  - one **submodel descriptor** with the semantic id `urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation`. Its endpoint says where the data is: `href` on Bob's data plane,
-    and `subprotocolBody` = which asset to negotiate (`id=…`) at which connector (`dspEndpoint=…`).
+  - `specificAssetIds`: `manufacturerId` (public), `manufacturerPartId` (**Alice** only), `digitalTwinType=PartType` (public), and a `customerPartId` for **another customer** (`other_bpn`). The registry hands each id only to the partner named in its `externalSubjectId`.
+  - one **submodel descriptor** with the semantic id `urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation`. Its endpoint says where the data is: `href` on Bob's data plane, and `subprotocolBody` = which asset to negotiate (`id=…`) at which connector (`dspEndpoint=…`).

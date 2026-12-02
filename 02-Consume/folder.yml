@@ -22,6 +22,5 @@ docs:
     11 GET href with the token ───────────────────────────────────> the PartTypeInformation
     ```
 
-    Everything Alice reads from Bob goes **through his data plane** with a token from a contract. The registry sees
-    Alice's BPN (`Edc-Bpn`, set by the data plane) and shows her only the ids meant for her.
+    Everything Alice reads from Bob goes **through his data plane** with a token from a contract. The registry sees Alice's BPN (`Edc-Bpn`, set by the data plane) and shows her only the ids meant for her.
   type: text/markdown

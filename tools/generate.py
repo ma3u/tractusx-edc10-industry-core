@@ -1,5 +1,6 @@
 """Generates this Bruno (OpenCollection YAML) collection: python3 tools/generate.py . (overwrites the request files)."""
 import os
+import re
 import sys
 import textwrap
 
@@ -19,6 +20,24 @@ def block(text, indent):
     return "\n".join(pad + line if line.strip() else "" for line in textwrap.dedent(text).strip("\n").splitlines())
 
 
+def prose(text):
+    """Join hard-wrapped lines into one line per paragraph: Bruno's Docs tab renders every newline as a break.
+
+    Lists, tables, headings, quotes, lines that start with a bold label and code blocks keep their lines."""
+    out, fence = [], False
+    for line in textwrap.dedent(text).strip("\n").splitlines():
+        s = line.strip()
+        prev = out[-1].strip() if out else ""
+        if s.startswith("```"):
+            fence = not fence
+        elif (not fence and s and prev and not prev.startswith(("|", "#", "```"))
+              and not s.startswith(("-", "*", "|", "#", ">")) and not re.match(r"\d+\.\s", s)):
+            out[-1] = out[-1].rstrip() + " " + s
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def request(folder, seq, name, method, url, *, headers=(), body=None, before=None, after=None, tests=None, docs=""):
     lines = ["info:", f"  name: {seq:02d}-{name}", "  type: http", f"  seq: {seq}", "", "http:", f"  method: {method}",
              f'  url: "{url}"']
@@ -35,7 +54,7 @@ def request(folder, seq, name, method, url, *, headers=(), body=None, before=Non
             if code:
                 lines += [f"    - type: {kind}", "      code: |-", block(code, 8)]
     lines += ["", "settings:", "  encodeUrl: false", "  timeout: 0", "  followRedirects: true", "  maxRedirects: 5", "",
-              "docs: |-", block(docs, 2), ""]
+              "docs: |-", block(prose(docs), 2), ""]
     path = os.path.join(OUT, folder, f"{seq:02d}-{name}.yml")
     with open(path, "w") as f:
         f.write("\n".join(lines))
@@ -45,7 +64,7 @@ def folder(name, seq, docs):
     os.makedirs(os.path.join(OUT, name), exist_ok=True)
     with open(os.path.join(OUT, name, "folder.yml"), "w") as f:
         f.write("\n".join(["info:", f"  name: {name}", "  type: folder", f"  seq: {seq}", "", "request: {}", "", "docs:",
-                           "  content: |-", block(docs, 4), "  type: text/markdown", ""]))
+                           "  content: |-", block(prose(docs), 4), "  type: text/markdown", ""]))
 
 
 def need(var, hint):
@@ -800,12 +819,12 @@ for seq, (var, what) in enumerate([("dtr_asset_id", "registry asset"), ("pti_ass
             docs=f"**What:** the {what} is referenced by Alice's agreement, so Bob's connector keeps it (409).")
 
 # ---------------------------------------------------------------------------------------------------------------- env
-env = [("provider_mgmt", "http://localhost:19181/management/v4"), ("provider_dsp", "http://provider:8082/api/v1/dsp/2025-1"),
+env = [("provider_mgmt", "http://127.0.0.1:19181/management/v4"), ("provider_dsp", "http://provider:8082/api/v1/dsp/2025-1"),
        ("provider_did", "did:web:identityhub%3A7083:provider"), ("provider_bpn", "BPNL000000000001"),
-       ("consumer_mgmt", "http://localhost:29181/management/v4"), ("consumer_did", "did:web:identityhub%3A7083:consumer"),
+       ("consumer_mgmt", "http://127.0.0.1:29181/management/v4"), ("consumer_did", "did:web:identityhub%3A7083:consumer"),
        ("consumer_bpn", "BPNL000000000002"), ("other_bpn", "BPNL000000000099"), ("unknown_bpn", "BPNL00000000NONE"),
-       ("connector_api_key", "password"), ("dtr_api", "http://localhost:14243/api/v3"), ("dtr_internal", "http://dtr:4243/api/v3"),
-       ("data_server", "http://localhost:19080"), ("data_server_internal", "http://submodelserver:8080"),
-       ("dataplane_internal", "http://tx-data-proxy:8080"), ("dataplane_public", "http://localhost:19190")]
+       ("connector_api_key", "password"), ("dtr_api", "http://127.0.0.1:14243/api/v3"), ("dtr_internal", "http://dtr:4243/api/v3"),
+       ("data_server", "http://127.0.0.1:19080"), ("data_server_internal", "http://submodelserver:8080"),
+       ("dataplane_internal", "http://tx-data-proxy:8080"), ("dataplane_public", "http://127.0.0.1:19190")]
 with open(os.path.join(OUT, "environments", "edc10-local.yml"), "w") as f:
     f.write("variables:\n" + "".join(f"  - name: {k}\n    value: {v}\n" for k, v in env))

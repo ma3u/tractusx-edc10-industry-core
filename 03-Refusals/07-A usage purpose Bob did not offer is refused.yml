@@ -74,5 +74,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** Alice asks for the PartTypeInformation offer but under `cx.core.qualityNotification:1`. The policy in a contract
-  request must be the offered one, so Bob's connector terminates the negotiation.
+  **What:** Alice asks for the PartTypeInformation offer but under `cx.core.qualityNotification:1`. The policy in a contract request must be the offered one, so Bob's connector terminates the negotiation.

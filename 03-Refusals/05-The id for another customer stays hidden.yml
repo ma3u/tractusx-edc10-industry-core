@@ -40,6 +40,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** the twin carries a `customerPartId` that Bob shared with **another customer** (`other_bpn`). Read through the data
-  plane, as Alice, it is missing; Bob's own view (direct, as owner) shows it. The registry filters by the `Edc-Bpn` the data
-  plane sets from Alice's identity.
+  **What:** the twin carries a `customerPartId` that Bob shared with **another customer** (`other_bpn`). Read through the data plane, as Alice, it is missing; Bob's own view (direct, as owner) shows it. The registry filters by the `Edc-Bpn` the data plane sets from Alice's identity.

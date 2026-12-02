@@ -48,6 +48,4 @@ settings:
 docs: |-
   **Who:** Bob → his connector (`POST /v4/assets`).
 
-  **What:** partners reach the registry **only through the connector**. The asset is typed
-  `dct:type = cx-taxo:DigitalTwinRegistry`, so a partner can find it in the catalog without knowing its id.
-  Path, query, method and body of the partner's call are passed on (`proxy*: true`), so the whole AAS API is usable.
+  **What:** partners reach the registry **only through the connector**. The asset is typed `dct:type = cx-taxo:DigitalTwinRegistry`, so a partner can find it in the catalog without knowing its id. Path, query, method and body of the partner's call are passed on (`proxy*: true`), so the whole AAS API is usable.

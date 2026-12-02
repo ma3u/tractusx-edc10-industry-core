@@ -9,6 +9,5 @@ docs:
   content: |-
     # 00 · Preflight: is the Industry Core stack up?
 
-    Bob's **Digital Twin Registry** answers, and both connectors have their data planes: siglet for pull transfers
-    (`HttpData-PULL`). The wallets were checked by the data exchange collection; this one is about the twins.
+    Bob's **Digital Twin Registry** answers, and both connectors have their data planes: siglet for pull transfers (`HttpData-PULL`). The wallets were checked by the data exchange collection; this one is about the twins.
   type: text/markdown
