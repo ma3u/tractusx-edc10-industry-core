@@ -1,11 +1,11 @@
 info:
-  name: 04-Delete the registry usage policy
+  name: 08-Delete the SingleLevelUsageAsPlanned contract definition
   type: http
-  seq: 4
+  seq: 8
 
 http:
   method: DELETE
-  url: "{{provider_mgmt}}/policydefinitions/{{dtr_policy_id}}"
+  url: "{{provider_mgmt}}/contractdefinitions/{{usage_contract_id}}"
   headers:
     - name: X-Api-Key
       value: "{{connector_api_key}}"
@@ -23,4 +23,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** withdraws the registry usage policy.
+  **What:** withdraws the SingleLevelUsageAsPlanned contract definition.

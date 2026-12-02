@@ -1,0 +1,23 @@
+info:
+  name: 04-Partner
+  type: folder
+  seq: 5
+
+request: {}
+
+docs:
+  content: |-
+    # 04 · Partner: Charlie may use the registry, but sees nothing he was not given
+
+    **Actor: partner Charlie** (`BPNL000000000003`), a second consumer with a connector of his own (`localhost:39181`). Bob's registry offer names Alice **and** Charlie (01-Provide/05); the PartTypeInformation offer names Alice only, and the twin's part number is released to Alice only.
+
+    ```
+    01 Charlie's catalog     the registry offer, not the PartTypeInformation offer
+    02–04 registry contract + EDR (cx.core.digitalTwinRegistry:1)
+    05 lookup by part number, claiming to be Alice (Edc-Bpn)  ->  no twin
+    06 read the twin by id                                     ->  only what is public
+    07 the PartTypeInformation offer, with Alice's offer id    ->  TERMINATED
+    ```
+
+    The registry decides by the BPN Bob's data plane puts in `Edc-Bpn`, taken from the contract's counterparty. A header Charlie sends himself is not passed on.
+  type: text/markdown

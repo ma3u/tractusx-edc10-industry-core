@@ -14,8 +14,8 @@ docs:
     ```
     submodel server   PartTypeInformation 1.0.0  (urn:uuid:<submodel>)
           ▲
-    asset ic-pti-<run>  ── usage: cx.core.industrycore:1 ──────┐
-    asset ic-dtr-<run>  ── usage: cx.core.digitalTwinRegistry:1 ┼─ access: Alice's BPN only
+    asset ic-pti-<run>  ── usage: cx.core.industrycore:1 ──────── access: Alice's BPN only
+    asset ic-dtr-<run>  ── usage: cx.core.digitalTwinRegistry:1 ── access: Alice's and Charlie's BPN
           │                                                     │
           ▼                                                     ▼
     Digital Twin Registry                                  2 contract definitions = 2 offers

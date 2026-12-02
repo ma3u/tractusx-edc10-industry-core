@@ -63,10 +63,32 @@ runtime:
         bru.setVar("pti_policy_id", "ic-pti-usage-" + run);
         bru.setVar("dtr_contract_id", "ic-dtr-contract-" + run);
         bru.setVar("pti_contract_id", "ic-pti-contract-" + run);
+        // 04-06: Charlie's registry access, a child part type, a serialized part and a serialized screw
+        bru.setVar("dtr_access_policy_id", "ic-dtr-access-" + run);
+        const child = "urn:uuid:" + uuid(), instance = "urn:uuid:" + uuid(), screw = "urn:uuid:" + uuid();
+        const serial = "SN-" + run.toUpperCase() + "-1";
+        bru.setVar("child_twin_id", child);
+        bru.setVar("child_twin_id_b64", b64url(child));
+        bru.setVar("child_part_id", "IC-SCREW-" + run.toUpperCase());
+        bru.setVar("instance_twin_id", instance);
+        bru.setVar("instance_twin_id_b64", b64url(instance));
+        bru.setVar("serial_number", serial);
+        bru.setVar("screw_twin_id", screw);
+        bru.setVar("screw_twin_id_b64", b64url(screw));
+        bru.setVar("screw_serial_number", "SN-SCREW-" + run.toUpperCase() + "-1");
+        bru.setVar("lookup_serial", b64url(JSON.stringify({ name: "partInstanceId", value: serial })));
+        ["bom", "usage", "serial", "bom_built", "screw_serial", "usage_built"].forEach(function (k) {
+          const slug = k.replace("_", "-");
+          bru.setVar(k + "_submodel_id", "urn:uuid:" + uuid());
+          bru.setVar(k + "_asset_id", "ic-" + slug + "-" + run);
+          bru.setVar(k + "_contract_id", "ic-" + slug + "-contract-" + run);
+          ["offered", "href", "dsp", "asset_from_twin", "token", "href_public"].forEach(function (v) { bru.setVar(k + "_" + v, ""); });
+        });
         // forget everything from an earlier run
         ["dtr_offer_id", "dtr_negotiation_id", "dtr_transfer_id", "dtr_endpoint", "dtr_token", "pti_offer_id", "pti_negotiation_id",
          "pti_transfer_id", "pti_endpoint", "pti_token", "submodel_href", "submodel_dsp", "submodel_asset_from_twin",
-         "wrong_negotiation_id"].forEach(function (v) { bru.setVar(v, ""); });
+         "wrong_negotiation_id", "partner_dtr_offer_id", "partner_negotiation_id", "partner_transfer_id", "partner_dtr_endpoint",
+         "partner_dtr_token", "child_from_bom_b64", "screw_from_bom_b64"].forEach(function (v) { bru.setVar(v, ""); });
     - type: tests
       code: |-
         test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });

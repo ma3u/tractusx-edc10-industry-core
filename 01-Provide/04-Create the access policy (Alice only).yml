@@ -51,4 +51,4 @@ settings:
 docs: |-
   **Who:** Bob → his connector (`POST /v4/policydefinitions`).
 
-  **What:** **who may see** the two offers: Catena-X members under the DataExchangeGovernance framework, and only Alice's BPN.
+  **What:** **who may see** the PartTypeInformation offer (and the aspects of 05 and 06): Catena-X members under the DataExchangeGovernance framework, and only Alice's BPN.

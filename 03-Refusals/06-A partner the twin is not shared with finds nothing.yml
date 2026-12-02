@@ -26,4 +26,4 @@ settings:
 docs: |-
   **Who:** directly at Bob's registry, with the `Edc-Bpn` header Bob's data plane would set for a partner `unknown_bpn`.
 
-  **What:** the part number was shared with Alice only, so for any other partner the lookup is empty. (No second consumer connector runs in this stack, so this request plays the data plane's part.)
+  **What:** the part number was shared with Alice only, so for any other partner the lookup is empty. This request plays the data plane's part for a BPN without a connector; 04-Partner shows the same with Charlie's real connector.

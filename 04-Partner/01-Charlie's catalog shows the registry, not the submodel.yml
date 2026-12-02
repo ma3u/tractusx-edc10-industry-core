@@ -1,0 +1,55 @@
+info:
+  name: 01-Charlie's catalog shows the registry, not the submodel
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{partner_mgmt}}/catalog/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "counterPartyId": "{{provider_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "in", "operandRight": [ "{{dtr_asset_id}}", "{{pti_asset_id}}" ] }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_asset_id")) {
+          throw new Error("No offers for this run yet: run 01-Provide first.");
+        }
+    - type: tests
+      code: |-
+        const ds = [].concat(res.getBody().dataset || []);
+        const ids = ds.map(function (d) { return d["@id"] || d.id; });
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("the registry offer is there", function () { expect(ids).to.include(bru.getVar("dtr_asset_id")); });
+        test("the PartTypeInformation offer is not", function () { expect(ids).to.not.include(bru.getVar("pti_asset_id")); });
+        const mine = ds.filter(function (d) { return (d["@id"] || d.id) === bru.getVar("dtr_asset_id"); });
+        if (mine.length === 1) { bru.setVar("partner_dtr_offer_id", [].concat(mine[0].hasPolicy)[0]["@id"]); }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Charlie → his connector (`POST /v4/catalog/request`) → Bob's connector over DSP.
+
+  **What:** Charlie asks for both of this run's assets by id. Bob's connector evaluates each offer's **access policy** against Charlie's credentials: his BPN is in the registry's access policy, not in the PartTypeInformation's, so he sees one offer.

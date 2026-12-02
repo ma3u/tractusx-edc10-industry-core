@@ -1,0 +1,51 @@
+info:
+  name: 03-Add the bill of material to the housing's twin
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors/{{twin_id_b64}}/submodel-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{bom_submodel_id}}",
+        "idShort": "SingleLevelBomAsPlanned",
+        "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.single_level_bom_as_planned:3.0.0#SingleLevelBomAsPlanned" } ] },
+        "endpoints": [
+          {
+            "interface": "SUBMODEL-3.0",
+            "protocolInformation": {
+              "href": "{{dataplane_internal}}/provider/{{bom_submodel_id}}/submodel",
+              "endpointProtocol": "HTTP",
+              "endpointProtocolVersion": [ "1.1" ],
+              "subprotocol": "DSP",
+              "subprotocolBody": "id={{bom_asset_id}};dspEndpoint={{provider_dsp}}",
+              "subprotocolBodyEncoding": "plain",
+              "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+            }
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("descriptor added (201)", function () { expect(res.getStatus()).to.equal(201); });
+        test("SingleLevelBomAsPlanned", function () { expect(res.getBody().idShort).to.equal("SingleLevelBomAsPlanned"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`POST /shell-descriptors/<twin>/submodel-descriptors`).
+
+  **What:** a twin grows with its data: the housing from 01-Provide gets a second submodel descriptor.

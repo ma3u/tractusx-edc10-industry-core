@@ -1,14 +1,14 @@
 info:
-  name: 01-Delete the digital twin
+  name: 15-Delete the access policy
   type: http
-  seq: 1
+  seq: 15
 
 http:
   method: DELETE
-  url: "{{dtr_api}}/shell-descriptors/{{twin_id_b64}}"
+  url: "{{provider_mgmt}}/policydefinitions/{{access_policy_id}}"
   headers:
-    - name: Edc-Bpn
-      value: "{{provider_bpn}}"
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
 
 runtime:
   scripts:
@@ -23,4 +23,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** removes the twin from Bob's registry.
+  **What:** withdraws the access policy.

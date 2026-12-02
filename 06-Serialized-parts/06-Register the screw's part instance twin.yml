@@ -1,0 +1,80 @@
+info:
+  name: 06-Register the screw's part instance twin
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{screw_twin_id}}",
+        "idShort": "sensor-housing-screw-{{run_id}}-sn1",
+        "globalAssetId": "{{screw_twin_id}}",
+        "specificAssetIds": [
+          { "name": "manufacturerId", "value": "{{provider_bpn}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "manufacturerPartId", "value": "{{child_part_id}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "partInstanceId", "value": "{{screw_serial_number}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "digitalTwinType", "value": "PartInstance", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } }
+        ],
+        "submodelDescriptors": [
+          {
+            "id": "{{screw_serial_submodel_id}}",
+            "idShort": "SerialPart",
+            "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.serial_part:3.0.0#SerialPart" } ] },
+            "endpoints": [
+              {
+                "interface": "SUBMODEL-3.0",
+                "protocolInformation": {
+                  "href": "{{dataplane_internal}}/provider/{{screw_serial_submodel_id}}/submodel",
+                  "endpointProtocol": "HTTP",
+                  "endpointProtocolVersion": [ "1.1" ],
+                  "subprotocol": "DSP",
+                  "subprotocolBody": "id={{screw_serial_asset_id}};dspEndpoint={{provider_dsp}}",
+                  "subprotocolBodyEncoding": "plain",
+                  "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "{{usage_built_submodel_id}}",
+            "idShort": "SingleLevelUsageAsBuilt",
+            "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.single_level_usage_as_built:3.0.0#SingleLevelUsageAsBuilt" } ] },
+            "endpoints": [
+              {
+                "interface": "SUBMODEL-3.0",
+                "protocolInformation": {
+                  "href": "{{dataplane_internal}}/provider/{{usage_built_submodel_id}}/submodel",
+                  "endpointProtocol": "HTTP",
+                  "endpointProtocolVersion": [ "1.1" ],
+                  "subprotocol": "DSP",
+                  "subprotocolBody": "id={{usage_built_asset_id}};dspEndpoint={{provider_dsp}}",
+                  "subprotocolBodyEncoding": "plain",
+                  "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the serialized screw's twin, with its SerialPart and its usage as built.

@@ -1,0 +1,71 @@
+info:
+  name: 02-Offer the housing's SingleLevelBomAsBuilt
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{data_server}}/{{bom_built_submodel_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "catenaXId": "{{instance_twin_id}}",
+        "childItems": [
+          {
+            "catenaXId": "{{screw_twin_id}}",
+            "quantity": { "value": 1.0, "unit": "unit:piece" },
+            "businessPartner": "{{provider_bpn}}",
+            "hasAlternatives": false,
+            "createdOn": "2026-01-01T00:00:00.000Z",
+            "lastModifiedOn": "2026-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("bom_built_submodel_id")) {
+          throw new Error("No ids for this run yet: send 01-Provide/01 first.");
+        }
+        bru.setVar("bom_built_offered", "");
+    - type: after-response
+      code: |-
+        // the submodel becomes an asset (like 01-Provide/03) and an offer under the Industry Core usage policy (like 01-Provide/09)
+        const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+        const mgmt = bru.getEnvVar("provider_mgmt");
+        await bru.sendRequest({ method: "POST", url: mgmt + "/assets", headers: headers, data: {
+          "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "Asset", "@id": bru.getVar("bom_built_asset_id"),
+          properties: {
+            description: "SingleLevelBomAsBuilt of " + bru.getVar("part_id"),
+            "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#Submodel" },
+            "https://admin-shell.io/aas/3/0/HasSemantics/semanticId": { "@id": "urn:samm:io.catenax.single_level_bom_as_built:3.0.0#SingleLevelBomAsBuilt" }
+          },
+          dataAddress: { "@type": "DataAddress", type: "HttpData", baseUrl: bru.getEnvVar("data_server_internal") + "/" + bru.getVar("bom_built_submodel_id"),
+            proxyPath: "false", proxyQueryParams: "false", proxyMethod: "false", proxyBody: "false" }
+        } });
+        await bru.sendRequest({ method: "POST", url: mgmt + "/contractdefinitions", headers: headers, data: {
+          "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "ContractDefinition", "@id": bru.getVar("bom_built_contract_id"),
+          accessPolicyId: bru.getVar("access_policy_id"), contractPolicyId: bru.getVar("pti_policy_id"),
+          assetsSelector: [ { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: bru.getVar("bom_built_asset_id") } ]
+        } });
+        bru.setVar("bom_built_offered", "yes");
+    - type: tests
+      code: |-
+        test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });
+        test("asset and Industry Core offer created", function () { expect(bru.getVar("bom_built_offered")).to.equal("yes"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his submodel server (`POST /<submodel id>`); the script → his connector (`POST /v4/assets`, `POST /v4/contractdefinitions`).
+
+  **What:** the bill of material **as built**: which serialized screw went into this very housing. `hasAlternatives: false`: no other screw could have.
+
+  The aspect is a **SingleLevelBomAsBuilt** (`urn:samm:io.catenax.single_level_bom_as_built:3.0.0#SingleLevelBomAsBuilt`). Like PartTypeInformation it becomes an asset of its own and an offer under the access policy (Alice only) and the Industry Core usage policy (`cx.core.industrycore:1`).

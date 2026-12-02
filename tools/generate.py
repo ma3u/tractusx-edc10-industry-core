@@ -1,6 +1,8 @@
 """Generates this Bruno (OpenCollection YAML) collection: python3 tools/generate.py . (overwrites the request files)."""
+import glob
 import os
 import re
+import shutil
 import sys
 import textwrap
 
@@ -13,6 +15,19 @@ POLICY_CTX = '''[
     ]'''
 API_KEY = [("X-Api-Key", "{{connector_api_key}}")]
 PTI = "urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation"
+BOM = "urn:samm:io.catenax.single_level_bom_as_planned:3.0.0#SingleLevelBomAsPlanned"
+USAGE = "urn:samm:io.catenax.single_level_usage_as_planned:2.0.0#SingleLevelUsageAsPlanned"
+SERIAL = "urn:samm:io.catenax.serial_part:3.0.0#SerialPart"
+BOM_BUILT = "urn:samm:io.catenax.single_level_bom_as_built:3.0.0#SingleLevelBomAsBuilt"
+USAGE_BUILT = "urn:samm:io.catenax.single_level_usage_as_built:3.0.0#SingleLevelUsageAsBuilt"
+# the aspects of 05 and 06: variable prefix -> (idShort, semantic id)
+ASPECTS = {"bom": ("SingleLevelBomAsPlanned", BOM), "usage": ("SingleLevelUsageAsPlanned", USAGE),
+           "serial": ("SerialPart", SERIAL), "bom_built": ("SingleLevelBomAsBuilt", BOM_BUILT),
+           "screw_serial": ("SerialPart", SERIAL), "usage_built": ("SingleLevelUsageAsBuilt", USAGE_BUILT)}
+
+# the generator owns the numbered folders: drop them, so renamed or removed requests do not linger
+for stale in glob.glob(os.path.join(OUT, "[0-9][0-9]-*")):
+    shutil.rmtree(stale)
 
 
 def block(text, indent):
@@ -125,7 +140,7 @@ def edr_request(offer_var, asset_var, purpose_id, dsp="{{provider_dsp}}"):
 }}'''
 
 
-def wait_edr(prefix):
+def wait_edr(prefix, mgmt="consumer_mgmt"):
     return f'''// Negotiation and transfer take a few seconds: ask the consumer connector again, up to 20 times, 2 s apart.
 function pick(rows) {{
   if (Array.isArray(rows) && rows.length > 0) {{
@@ -142,7 +157,7 @@ while (!ready && attempt < 20) {{
   attempt += 1;
   const r = await bru.sendRequest({{
     method: "POST",
-    url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+    url: bru.getEnvVar("{mgmt}") + "/edrs/request",
     headers: {{ "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" }},
     data: {{
       "@context": [ "https://w3id.org/edc/connector/management/v2" ],
@@ -156,7 +171,7 @@ bru.setVar("{prefix}_poll_attempt", attempt);
 bru.setVar("{prefix}_edr_ready", ready ? "yes" : "no");'''
 
 
-def find_edr(prefix, asset_var, steps):
+def find_edr(prefix, asset_var, steps, mgmt="consumer_mgmt"):
     """Pre-request script: find this run's EDR when the earlier steps did not set it in this session."""
     return f'''// Bruno keeps runtime variables per session. When this request is sent on its own, find the EDR here:
 // by the negotiation of {steps}, or else by this run's asset id.
@@ -173,7 +188,7 @@ if (!bru.getVar("{prefix}_transfer_id")) {{
     if (attempt > 1) {{ await bru.sleep(2000); }}
     const r = await bru.sendRequest({{
       method: "POST",
-      url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+      url: bru.getEnvVar("{mgmt}") + "/edrs/request",
       headers: {{ "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" }},
       data: {{
         "@context": [ "https://w3id.org/edc/connector/management/v2" ],
@@ -243,19 +258,26 @@ with the ids partners search by and the **submodels** that hold the data.
 
 **Look at:** `Edc-Bpn` names the caller. Bob's own BPN is the owning tenant, so he sees everything.
 """)
-request("00-Preflight", 2, "Both connectors have a pull data plane", "GET", "{{provider_mgmt}}/dataplanes",
+request("00-Preflight", 2, "All three connectors have a pull data plane", "GET", "{{provider_mgmt}}/dataplanes",
         headers=API_KEY,
         after='''const r = await bru.sendRequest({
   method: "GET",
   url: bru.getEnvVar("consumer_mgmt") + "/dataplanes",
   headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
 });
-bru.setVar("consumer_dataplanes", JSON.stringify(r && r.data));''',
+bru.setVar("consumer_dataplanes", JSON.stringify(r && r.data));
+const p = await bru.sendRequest({
+  method: "GET",
+  url: bru.getEnvVar("partner_mgmt") + "/dataplanes",
+  headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+});
+bru.setVar("partner_dataplanes", JSON.stringify(p && p.data));''',
         tests='''test("provider: status 200", function () { expect(res.getStatus()).to.equal(200); });
 test("provider: a data plane for HttpData-PULL", function () { expect(JSON.stringify(res.getBody())).to.contain("HttpData-PULL"); });
-test("consumer: a data plane for HttpData-PULL", function () { expect(bru.getVar("consumer_dataplanes")).to.contain("HttpData-PULL"); });''',
+test("consumer: a data plane for HttpData-PULL", function () { expect(bru.getVar("consumer_dataplanes")).to.contain("HttpData-PULL"); });
+test("partner: a data plane for HttpData-PULL", function () { expect(bru.getVar("partner_dataplanes")).to.contain("HttpData-PULL"); });''',
         docs="""
-**Who:** Bob and Alice → their connectors (`GET /v4/dataplanes`).
+**Who:** Bob, Alice and Charlie → their connectors (`GET /v4/dataplanes`).
 
 **What:** EDC 1.0 ships no data plane. Each connector has **siglet** registered over Data Plane Signaling; it issues
 (provider) and caches (consumer) the access tokens of pull transfers. `tx-data-proxy` serves the data behind it.
@@ -270,8 +292,8 @@ folder("01-Provide", 2, """
 ```
 submodel server   PartTypeInformation 1.0.0  (urn:uuid:<submodel>)
       ▲
-asset ic-pti-<run>  ── usage: cx.core.industrycore:1 ──────┐
-asset ic-dtr-<run>  ── usage: cx.core.digitalTwinRegistry:1 ┼─ access: Alice's BPN only
+asset ic-pti-<run>  ── usage: cx.core.industrycore:1 ──────── access: Alice's BPN only
+asset ic-dtr-<run>  ── usage: cx.core.digitalTwinRegistry:1 ── access: Alice's and Charlie's BPN
       │                                                     │
       ▼                                                     ▼
 Digital Twin Registry                                  2 contract definitions = 2 offers
@@ -332,10 +354,32 @@ bru.setVar("dtr_policy_id", "ic-dtr-usage-" + run);
 bru.setVar("pti_policy_id", "ic-pti-usage-" + run);
 bru.setVar("dtr_contract_id", "ic-dtr-contract-" + run);
 bru.setVar("pti_contract_id", "ic-pti-contract-" + run);
+// 04-06: Charlie's registry access, a child part type, a serialized part and a serialized screw
+bru.setVar("dtr_access_policy_id", "ic-dtr-access-" + run);
+const child = "urn:uuid:" + uuid(), instance = "urn:uuid:" + uuid(), screw = "urn:uuid:" + uuid();
+const serial = "SN-" + run.toUpperCase() + "-1";
+bru.setVar("child_twin_id", child);
+bru.setVar("child_twin_id_b64", b64url(child));
+bru.setVar("child_part_id", "IC-SCREW-" + run.toUpperCase());
+bru.setVar("instance_twin_id", instance);
+bru.setVar("instance_twin_id_b64", b64url(instance));
+bru.setVar("serial_number", serial);
+bru.setVar("screw_twin_id", screw);
+bru.setVar("screw_twin_id_b64", b64url(screw));
+bru.setVar("screw_serial_number", "SN-SCREW-" + run.toUpperCase() + "-1");
+bru.setVar("lookup_serial", b64url(JSON.stringify({ name: "partInstanceId", value: serial })));
+["bom", "usage", "serial", "bom_built", "screw_serial", "usage_built"].forEach(function (k) {
+  const slug = k.replace("_", "-");
+  bru.setVar(k + "_submodel_id", "urn:uuid:" + uuid());
+  bru.setVar(k + "_asset_id", "ic-" + slug + "-" + run);
+  bru.setVar(k + "_contract_id", "ic-" + slug + "-contract-" + run);
+  ["offered", "href", "dsp", "asset_from_twin", "token", "href_public"].forEach(function (v) { bru.setVar(k + "_" + v, ""); });
+});
 // forget everything from an earlier run
 ["dtr_offer_id", "dtr_negotiation_id", "dtr_transfer_id", "dtr_endpoint", "dtr_token", "pti_offer_id", "pti_negotiation_id",
  "pti_transfer_id", "pti_endpoint", "pti_token", "submodel_href", "submodel_dsp", "submodel_asset_from_twin",
- "wrong_negotiation_id"].forEach(function (v) { bru.setVar(v, ""); });''',
+ "wrong_negotiation_id", "partner_dtr_offer_id", "partner_negotiation_id", "partner_transfer_id", "partner_dtr_endpoint",
+ "partner_dtr_token", "child_from_bom_b64", "screw_from_bom_b64"].forEach(function (v) { bru.setVar(v, ""); });''',
         tests='test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });',
         docs="""
 **Who:** Bob → his submodel server (`POST /<submodel id>`, `localhost:19080`).
@@ -412,29 +456,42 @@ request("01-Provide", 4, "Create the access policy (Alice only)", "POST", "{{pro
         docs="""
 **Who:** Bob → his connector (`POST /v4/policydefinitions`).
 
-**What:** **who may see** the two offers: Catena-X members under the DataExchangeGovernance framework, and only Alice's BPN.
+**What:** **who may see** the PartTypeInformation offer (and the aspects of 05 and 06): Catena-X members under the
+DataExchangeGovernance framework, and only Alice's BPN.
 """)
-request("01-Provide", 5, "Create the registry usage policy", "POST", "{{provider_mgmt}}/policydefinitions",
+request("01-Provide", 5, "Create the registry access policy (Alice and Charlie)", "POST", "{{provider_mgmt}}/policydefinitions",
+        headers=API_KEY,
+        body=policy("dtr_access_policy_id", "access", [MEMBERSHIP, FRAMEWORK,
+                    '{ "leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf", "rightOperand": ["{{consumer_bpn}}", "{{partner_bpn}}"] }']),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="""
+**What:** the registry is open to **both** partners, Alice and Charlie (`BPNL000000000003`). Which twin ids each one
+sees is the registry's decision (04-Partner).
+
+**Look at:** a list of two BPNs. EDC 1.0 hands such a right operand to the policy function as a `List`, a single value
+as a `String`; the Tractus-X BPN function in this stack's fork handles both.
+""")
+request("01-Provide", 6, "Create the registry usage policy", "POST", "{{provider_mgmt}}/policydefinitions",
         headers=API_KEY, body=policy("dtr_policy_id", "use", [MEMBERSHIP, FRAMEWORK, purpose("cx.core.digitalTwinRegistry:1")]),
         tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
         docs="""
 **What:** the contract for **registry access**: usage purpose `cx.core.digitalTwinRegistry:1`.
 """)
-request("01-Provide", 6, "Create the Industry Core usage policy", "POST", "{{provider_mgmt}}/policydefinitions",
+request("01-Provide", 7, "Create the Industry Core usage policy", "POST", "{{provider_mgmt}}/policydefinitions",
         headers=API_KEY, body=policy("pti_policy_id", "use", [MEMBERSHIP, FRAMEWORK, purpose("cx.core.industrycore:1")]),
         tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
         docs="""
 **What:** the contract for the **submodel data**: usage purpose `cx.core.industrycore:1`.
 """)
-for seq, (cid, aid, pid, what) in enumerate([("dtr_contract_id", "dtr_asset_id", "dtr_policy_id", "registry"),
-                                             ("pti_contract_id", "pti_asset_id", "pti_policy_id", "PartTypeInformation")], 7):
+for seq, (cid, aid, pid, acc, what) in enumerate([("dtr_contract_id", "dtr_asset_id", "dtr_policy_id", "dtr_access_policy_id", "registry"),
+                                                  ("pti_contract_id", "pti_asset_id", "pti_policy_id", "access_policy_id", "PartTypeInformation")], 8):
     request("01-Provide", seq, f"Publish the {what} offer", "POST", "{{provider_mgmt}}/contractdefinitions",
             headers=API_KEY,
             body=f'''{{
   "@context": [ {MGMT_CTX} ],
   "@type": "ContractDefinition",
   "@id": "{{{{{cid}}}}}",
-  "accessPolicyId": "{{{{access_policy_id}}}}",
+  "accessPolicyId": "{{{{{acc}}}}}",
   "contractPolicyId": "{{{{{pid}}}}}",
   "assetsSelector": [
     {{ "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{{{{aid}}}}}" }}
@@ -446,7 +503,7 @@ for seq, (cid, aid, pid, what) in enumerate([("dtr_contract_id", "dtr_asset_id",
 
 **What:** asset + access policy + usage policy = the **{what} offer** in Bob's catalog.
 """)
-request("01-Provide", 9, "Register the digital twin", "POST", "{{dtr_api}}/shell-descriptors",
+request("01-Provide", 10, "Register the digital twin", "POST", "{{dtr_api}}/shell-descriptors",
         headers=[("Edc-Bpn", "{{provider_bpn}}")],
         body=f'''{{
   "id": "{{{{twin_id}}}}",
@@ -758,8 +815,8 @@ test("no twin for that partner", function () { expect(res.getBody().result).to.e
         docs="""
 **Who:** directly at Bob's registry, with the `Edc-Bpn` header Bob's data plane would set for a partner `unknown_bpn`.
 
-**What:** the part number was shared with Alice only, so for any other partner the lookup is empty. (No second consumer
-connector runs in this stack, so this request plays the data plane's part.)
+**What:** the part number was shared with Alice only, so for any other partner the lookup is empty. This request
+plays the data plane's part for a BPN without a connector; 04-Partner shows the same with Charlie's real connector.
 """)
 request("03-Refusals", 7, "A usage purpose Bob did not offer is refused", "POST", "{{consumer_mgmt}}/edrs", headers=API_KEY,
         body=edr_request("pti_offer_id", "pti_asset_id", "cx.core.qualityNotification:1"),
@@ -793,36 +850,607 @@ test("no dataset", function () { expect([].concat(res.getBody().dataset || [])).
 **What:** an asset without a contract definition is not offered: the catalog stays empty.
 """)
 
+# ---------------------------------------------------------------------------------------------------------------- helpers 04-06
+B64URL = '''const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function b64url(text) {
+  const bytes = unescape(encodeURIComponent(text));
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2);
+    out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+    if (i + 1 < bytes.length) out += B64[((b & 15) << 2) | (c >> 6)];
+    if (i + 2 < bytes.length) out += B64[c & 63];
+  }
+  return out;
+}'''
+
+NEGOTIATE = '''// The Industry Core contract of 02-Consume/07-10 in one go: catalog -> EDR negotiation -> EDR -> token
+async function negotiate(assetId, dsp) {
+  const mgmt = bru.getEnvVar("consumer_mgmt");
+  const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+  const catalog = await bru.sendRequest({ method: "POST", url: mgmt + "/catalog/request", headers: headers, data: {
+    "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "CatalogRequest",
+    counterPartyAddress: dsp, counterPartyId: bru.getEnvVar("provider_did"), protocol: "dataspace-protocol-http:2025-1",
+    querySpec: { "@type": "QuerySpec", filterExpression: [
+      { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: assetId } ] }
+  } });
+  const ds = [].concat(catalog.data.dataset || []);
+  if (ds.length !== 1) { throw new Error("Bob's catalog has no offer for " + assetId); }
+  const negotiation = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs", headers: headers, data: {
+    "@context": [ "https://w3id.org/catenax/2025/9/policy/odrl.jsonld", "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+                  "https://w3id.org/edc/connector/management/v2" ],
+    "@type": "ContractRequest", counterPartyAddress: dsp, protocol: "dataspace-protocol-http:2025-1",
+    policy: { "@id": [].concat(ds[0].hasPolicy)[0]["@id"], "@type": "Offer", assigner: bru.getEnvVar("provider_did"), target: assetId,
+      permission: [ { action: "use", constraint: [ { and: [
+        { leftOperand: "Membership", operator: "eq", rightOperand: "active" },
+        { leftOperand: "FrameworkAgreement", operator: "eq", rightOperand: "DataExchangeGovernance:1.0" },
+        { leftOperand: "UsagePurpose", operator: "isAnyOf", rightOperand: [ "cx.core.industrycore:1" ] } ] } ] } ] }
+  } });
+  const negotiationId = negotiation.data["@id"];
+  let rows = [];
+  for (let i = 0; i < 20 && rows.length === 0; i++) {
+    if (i > 0) { await bru.sleep(2000); }
+    const r = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs/request", headers: headers, data: {
+      "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "QuerySpec",
+      filterExpression: [ { "@type": "Criterion", operandLeft: "contractNegotiationId", operator: "=", operandRight: negotiationId } ] } });
+    rows = Array.isArray(r.data) ? r.data : [];
+  }
+  if (rows.length === 0) { throw new Error("No EDR for " + assetId + " after 40 s"); }
+  const edr = await bru.sendRequest({ method: "GET", headers: headers,
+    url: mgmt + "/edrs/" + rows[0].transferProcessId + "/dataaddress?auto_refresh=true" });
+  return edr.data;
+}'''
+
+CREATED = "2026-01-01T00:00:00.000Z"
+PIECES2 = '{ "value": 2.0, "unit": "unit:piece" }'
+PIECE1 = '{ "value": 1.0, "unit": "unit:piece" }'
+VALIDITY = '{ "validFrom": "2026-01-01T00:00:00.000Z", "validTo": "2030-12-31T23:59:59.000Z" }'
+
+
+def descriptor(k):
+    id_short, semantic = ASPECTS[k]
+    return f'''{{
+  "id": "{{{{{k}_submodel_id}}}}",
+  "idShort": "{id_short}",
+  "semanticId": {{ "type": "ExternalReference", "keys": [ {{ "type": "GlobalReference", "value": "{semantic}" }} ] }},
+  "endpoints": [
+    {{
+      "interface": "SUBMODEL-3.0",
+      "protocolInformation": {{
+        "href": "{{{{dataplane_internal}}}}/provider/{{{{{k}_submodel_id}}}}/submodel",
+        "endpointProtocol": "HTTP",
+        "endpointProtocolVersion": [ "1.1" ],
+        "subprotocol": "DSP",
+        "subprotocolBody": "id={{{{{k}_asset_id}}}};dspEndpoint={{{{provider_dsp}}}}",
+        "subprotocolBodyEncoding": "plain",
+        "securityAttributes": [ {{ "type": "NONE", "key": "NONE", "value": "NONE" }} ]
+      }}
+    }}
+  ]
+}}'''
+
+
+def sid(name, value, subject):
+    return (f'{{ "name": "{name}", "value": "{value}", "externalSubjectId": {{ "type": "ExternalReference", '
+            f'"keys": [ {{ "type": "GlobalReference", "value": "{subject}" }} ] }} }}')
+
+
+def twin_body(twin_var, id_short, ids, aspects):
+    sids = ",\n    ".join(sid(*i) for i in ids)
+    descs = ",\n".join(textwrap.indent(descriptor(k), "    ") for k in aspects)
+    return f'''{{
+  "id": "{{{{{twin_var}}}}}",
+  "idShort": "{id_short}",
+  "globalAssetId": "{{{{{twin_var}}}}}",
+  "specificAssetIds": [
+    {sids}
+  ],
+  "submodelDescriptors": [
+{descs}
+  ]
+}}'''
+
+
+def offer_aspect(fld, seq, k, name, payload, docs):
+    """Bob stores an aspect's submodel (the request); the script makes it an asset and an Industry Core offer."""
+    id_short, semantic = ASPECTS[k]
+    request(fld, seq, name, "POST", "{{data_server}}/{{" + k + "_submodel_id}}", body=payload,
+            before=need(f"{k}_submodel_id", "No ids for this run yet: send 01-Provide/01 first.") + f'\nbru.setVar("{k}_offered", "");',
+            after=f'''// the submodel becomes an asset (like 01-Provide/03) and an offer under the Industry Core usage policy (like 01-Provide/09)
+const headers = {{ "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" }};
+const mgmt = bru.getEnvVar("provider_mgmt");
+await bru.sendRequest({{ method: "POST", url: mgmt + "/assets", headers: headers, data: {{
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "Asset", "@id": bru.getVar("{k}_asset_id"),
+  properties: {{
+    description: "{id_short} of " + bru.getVar("part_id"),
+    "http://purl.org/dc/terms/type": {{ "@id": "https://w3id.org/catenax/taxonomy#Submodel" }},
+    "https://admin-shell.io/aas/3/0/HasSemantics/semanticId": {{ "@id": "{semantic}" }}
+  }},
+  dataAddress: {{ "@type": "DataAddress", type: "HttpData", baseUrl: bru.getEnvVar("data_server_internal") + "/" + bru.getVar("{k}_submodel_id"),
+    proxyPath: "false", proxyQueryParams: "false", proxyMethod: "false", proxyBody: "false" }}
+}} }});
+await bru.sendRequest({{ method: "POST", url: mgmt + "/contractdefinitions", headers: headers, data: {{
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "ContractDefinition", "@id": bru.getVar("{k}_contract_id"),
+  accessPolicyId: bru.getVar("access_policy_id"), contractPolicyId: bru.getVar("pti_policy_id"),
+  assetsSelector: [ {{ "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: bru.getVar("{k}_asset_id") }} ]
+}} }});
+bru.setVar("{k}_offered", "yes");''',
+            tests=f'''test("submodel stored (2xx)", function () {{ expect(res.getStatus()).to.be.within(200, 299); }});
+test("asset and Industry Core offer created", function () {{ expect(bru.getVar("{k}_offered")).to.equal("yes"); }});''',
+            docs=f"""
+**Who:** Bob → his submodel server (`POST /<submodel id>`); the script → his connector (`POST /v4/assets`,
+`POST /v4/contractdefinitions`).
+
+**What:** {docs}
+
+The aspect is a **{id_short}** (`{semantic}`). Like PartTypeInformation it becomes an asset of its own and an offer
+under the access policy (Alice only) and the Industry Core usage policy (`cx.core.industrycore:1`).
+""")
+
+
+def read_twin(fld, seq, name, b64_expr, twin_var, twin_type, visible, aspects, docs, before_extra=""):
+    checks = "\n".join(f'test("{n} is visible to Alice", function () {{ expect(ids.{n}).to.equal(bru.getVar("{v}")); }});'
+                       for n, v in visible)
+    found = "\n".join(f'aspect("{k}", "{ASPECTS[k][1]}", "{ASPECTS[k][0]}");' for k in aspects)
+    request(fld, seq, name, "GET", "{{dtr_endpoint}}/shell-descriptors/" + b64_expr, headers=[("Authorization", "{{dtr_token}}")],
+            before=need("dtr_token", "No registry token yet: run 02-Consume first.") + before_extra,
+            tests=f'''const twin = res.getBody() || {{}};
+const ids = {{}};
+(twin.specificAssetIds || []).forEach(function (s) {{ ids[s.name] = s.value; }});
+test("status 200", function () {{ expect(res.getStatus()).to.equal(200); }});
+test("globalAssetId is the Catena-X id", function () {{ expect(twin.globalAssetId).to.equal(bru.getVar("{twin_var}")); }});
+test("digitalTwinType is {twin_type}", function () {{ expect(ids.digitalTwinType).to.equal("{twin_type}"); }});
+{checks}
+// where each aspect is: href, and the asset at Bob's connector (subprotocolBody)
+function aspect(k, semantic, idShort) {{
+  const sm = (twin.submodelDescriptors || []).filter(function (d) {{ return JSON.stringify(d.semanticId).indexOf(semantic) >= 0; }});
+  test("one " + idShort + " submodel", function () {{ expect(sm.length).to.equal(1); }});
+  if (sm.length !== 1) return;
+  const pi = sm[0].endpoints[0].protocolInformation;
+  const body = {{}};
+  pi.subprotocolBody.split(";").forEach(function (kv) {{ const i = kv.indexOf("="); body[kv.slice(0, i)] = kv.slice(i + 1); }});
+  test(idShort + ": subprotocolBody names the asset and Bob's DSP endpoint", function () {{
+    expect(body.id).to.equal(bru.getVar(k + "_asset_id"));
+    expect(body.dspEndpoint).to.equal(bru.getEnvVar("provider_dsp"));
+  }});
+  bru.setVar(k + "_href", pi.href);
+  bru.setVar(k + "_asset_from_twin", body.id);
+  bru.setVar(k + "_dsp", body.dspEndpoint);
+}}
+{found}''', docs=docs)
+
+
+def fetch_aspect(fld, seq, k, name, tests, docs, after=None):
+    id_short = ASPECTS[k][0]
+    request(fld, seq, name, "GET", "{{" + k + "_href_public}}", headers=[("Authorization", "{{" + k + "_token}}")],
+            before=need(f"{k}_asset_from_twin", f"No {id_short} descriptor yet: send the request that reads its twin first.") + "\n" + NEGOTIATE + f'''
+const edr = await negotiate(bru.getVar("{k}_asset_from_twin"), bru.getVar("{k}_dsp"));
+bru.setVar("{k}_token", edr.authorization);
+bru.setVar("{k}_edr_endpoint", edr.endpoint);
+bru.setVar("{k}_href_public", bru.getVar("{k}_href").replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));''',
+            after=after,
+            tests=f'''const b = res.getBody() || {{}};
+test("status 200", function () {{ expect(res.getStatus()).to.equal(200); }});
+test("the twin's href lies on the data plane of the EDR", function () {{ expect(bru.getVar("{k}_href").indexOf(bru.getVar("{k}_edr_endpoint"))).to.equal(0); }});
+''' + tests,
+            docs=f"""
+**Who:** Alice → her connector (script: catalog, EDR negotiation, EDR) → **Bob's data plane** (`GET <href>` with the token).
+
+**What:** {docs}
+
+**Script:** the pre-request script does what 02-Consume/07-10 do one request at a time: find the offer of the asset the
+twin names, negotiate it under `cx.core.industrycore:1`, wait for the EDR and take its token.
+""")
+
+
 # ---------------------------------------------------------------------------------------------------------------- 04
-folder("04-Cleanup", 5, """
-# 04 · Cleanup: Bob withdraws the twin and the offers
+folder("04-Partner", 5, """
+# 04 · Partner: Charlie may use the registry, but sees nothing he was not given
+
+**Actor: partner Charlie** (`BPNL000000000003`), a second consumer with a connector of his own (`localhost:39181`).
+Bob's registry offer names Alice **and** Charlie (01-Provide/05); the PartTypeInformation offer names Alice only, and the
+twin's part number is released to Alice only.
+
+```
+01 Charlie's catalog     the registry offer, not the PartTypeInformation offer
+02–04 registry contract + EDR (cx.core.digitalTwinRegistry:1)
+05 lookup by part number, claiming to be Alice (Edc-Bpn)  ->  no twin
+06 read the twin by id                                     ->  only what is public
+07 the PartTypeInformation offer, with Alice's offer id    ->  TERMINATED
+```
+
+The registry decides by the BPN Bob's data plane puts in `Edc-Bpn`, taken from the contract's counterparty. A header
+Charlie sends himself is not passed on.
+""")
+request("04-Partner", 1, "Charlie's catalog shows the registry, not the submodel", "POST", "{{partner_mgmt}}/catalog/request",
+        headers=API_KEY,
+        body=catalog_body('{ "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "in", "operandRight": [ "{{dtr_asset_id}}", "{{pti_asset_id}}" ] }'),
+        before=need("dtr_asset_id", "No offers for this run yet: run 01-Provide first."),
+        tests='''const ds = [].concat(res.getBody().dataset || []);
+const ids = ds.map(function (d) { return d["@id"] || d.id; });
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the registry offer is there", function () { expect(ids).to.include(bru.getVar("dtr_asset_id")); });
+test("the PartTypeInformation offer is not", function () { expect(ids).to.not.include(bru.getVar("pti_asset_id")); });
+const mine = ds.filter(function (d) { return (d["@id"] || d.id) === bru.getVar("dtr_asset_id"); });
+if (mine.length === 1) { bru.setVar("partner_dtr_offer_id", [].concat(mine[0].hasPolicy)[0]["@id"]); }''',
+        docs="""
+**Who:** Charlie → his connector (`POST /v4/catalog/request`) → Bob's connector over DSP.
+
+**What:** Charlie asks for both of this run's assets by id. Bob's connector evaluates each offer's **access policy**
+against Charlie's credentials: his BPN is in the registry's access policy, not in the PartTypeInformation's, so he sees
+one offer.
+""")
+request("04-Partner", 2, "Charlie signs the registry contract (EDR)", "POST", "{{partner_mgmt}}/edrs", headers=API_KEY,
+        body=edr_request("partner_dtr_offer_id", "dtr_asset_id", "cx.core.digitalTwinRegistry:1"),
+        before=need("partner_dtr_offer_id", "No registry offer for Charlie yet: send 04-Partner/01 first."),
+        tests='''test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
+bru.setVar("partner_negotiation_id", res.getBody()["@id"]);
+bru.setVar("partner_transfer_id", "");''',
+        docs="**What:** the same registry contract Alice signed in 02-Consume/02, now from Charlie's connector.")
+request("04-Partner", 3, "Wait for Charlie's registry EDR", "POST", "{{partner_mgmt}}/edrs/request", headers=API_KEY,
+        body=edr_query("partner"),
+        before=need("partner_negotiation_id", "No negotiation yet: send 04-Partner/02 first.") + '\nbru.setVar("partner_transfer_id", "");',
+        after=wait_edr("partner", "partner_mgmt"),
+        tests='''test("EDR ready (after " + bru.getVar("partner_poll_attempt") + " request(s))", function () { expect(bru.getVar("partner_edr_ready")).to.equal("yes"); });
+test("contract agreed", function () { expect(bru.getVar("partner_agreement_id")).to.be.a("string").and.not.empty; });''',
+        docs="**What:** Charlie holds a registry contract: the registry itself is open to him.")
+request("04-Partner", 4, "Get Charlie's registry address and token", "GET",
+        "{{partner_mgmt}}/edrs/{{partner_transfer_id}}/dataaddress?auto_refresh=true", headers=API_KEY,
+        before=find_edr("partner", "dtr_asset_id", "04-Partner/02 and 03", "partner_mgmt"),
+        tests='''const b = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("endpoint is Bob's data plane", function () { expect(b.endpoint).to.contain(bru.getEnvVar("dataplane_internal")); });
+test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+if (b.endpoint && b.authorization) {
+  bru.setVar("partner_dtr_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+  bru.setVar("partner_dtr_token", b.authorization);
+}''',
+        docs="**What:** Charlie's token for Bob's data plane. Bob's data plane knows it was issued for Charlie's DID.")
+request("04-Partner", 5, "Claiming to be Alice, Charlie finds no twin", "GET",
+        "{{partner_dtr_endpoint}}/lookup/shells?assetIds={{lookup_part}}",
+        headers=[("Authorization", "{{partner_dtr_token}}"), ("Edc-Bpn", "{{consumer_bpn}}")],
+        before=need("partner_dtr_token", "No registry token for Charlie yet: send 04-Partner/04 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("no twin: the part number was released to Alice only", function () { expect(res.getBody().result).to.eql([]); });''',
+        docs="""
+**Who:** Charlie → **Bob's data plane** → Bob's registry, with `Edc-Bpn: BPNL000000000002` (Alice's BPN) in his request.
+
+**What:** the lookup Alice made in 02-Consume/05, same part number. Bob's data plane (`tx-data-proxy`) drops Charlie's
+`Edc-Bpn` and sets the BPN of the contract's counterparty, Charlie's. For Charlie the part number matches nothing.
+""")
+request("04-Partner", 6, "Charlie sees only what is public", "GET", "{{partner_dtr_endpoint}}/shell-descriptors/{{twin_id_b64}}",
+        headers=[("Authorization", "{{partner_dtr_token}}"), ("Edc-Bpn", "{{consumer_bpn}}")],
+        before=need("partner_dtr_token", "No registry token for Charlie yet: send 04-Partner/04 first."),
+        tests='''const names = (res.getBody().specificAssetIds || []).map(function (s) { return s.name; });
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("digitalTwinType is public", function () { expect(names).to.include("digitalTwinType"); });
+test("no manufacturerPartId: released to Alice only", function () { expect(names).to.not.include("manufacturerPartId"); });
+test("no customerPartId: released to another customer only", function () { expect(names).to.not.include("customerPartId"); });
+test("nothing but public ids", function () {
+  names.forEach(function (n) { expect(["manufacturerId", "digitalTwinType"]).to.include(n); });
+});''',
+        docs="""
+**What:** reading the twin by id works (the registry contract allows it), but only the ids marked `PUBLIC_READABLE`
+come back. Alice's part number and the other customer's id stay hidden, whatever Charlie claims in `Edc-Bpn`.
+""")
+request("04-Partner", 7, "Charlie cannot sign the PartTypeInformation contract", "POST", "{{partner_mgmt}}/edrs",
+        headers=API_KEY, body=edr_request("pti_offer_id", "pti_asset_id", "cx.core.industrycore:1"),
+        before=need("pti_offer_id", "No PartTypeInformation offer id yet: run 02-Consume first."),
+        after='''// the negotiation starts (200) and fails at Bob's connector: wait for its final state
+const id = res.getBody()["@id"];
+let state = "";
+for (let i = 0; i < 20 && ["TERMINATED", "FINALIZED"].indexOf(state) < 0; i++) {
+  await bru.sleep(1000);
+  const r = await bru.sendRequest({
+    method: "GET",
+    url: bru.getEnvVar("partner_mgmt") + "/contractnegotiations/" + id + "/state",
+    headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+  });
+  state = (r && r.data && r.data.state) || "";
+}
+bru.setVar("partner_pti_state", state);''',
+        tests='''test("negotiation accepted for processing (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("negotiation TERMINATED, no agreement", function () { expect(bru.getVar("partner_pti_state")).to.equal("TERMINATED"); });''',
+        docs="""
+**What:** Charlie never saw the PartTypeInformation offer, so he uses the offer id from Alice's catalog. Bob's connector
+checks the **access policy** again at negotiation and terminates it: an offer id is no ticket.
+""")
+
+# ---------------------------------------------------------------------------------------------------------------- 05
+folder("05-BOM-as-planned", 6, """
+# 05 · Bill of material as planned (CX-0126)
+
+**Bob** adds a child part type, a screw built into the sensor housing twice, and describes the relation from both
+sides. **Alice** follows it from the housing down to the screw and back.
+
+```
+twin  sensor housing (PartType, 01-Provide)
+  └─ SingleLevelBomAsPlanned 3.0.0     childItems:  screw x 2
+twin  screw (PartType)
+  └─ SingleLevelUsageAsPlanned 2.0.0   parentItems: sensor housing, customers: Alice
+```
+
+Bob: 01–04. Alice: 05–08, with the registry token of 02-Consume.
+""")
+offer_aspect("05-BOM-as-planned", 1, "bom", "Offer the SingleLevelBomAsPlanned", f'''{{
+  "catenaXId": "{{{{twin_id}}}}",
+  "childItems": [
+    {{
+      "catenaXId": "{{{{child_twin_id}}}}",
+      "quantity": {PIECES2},
+      "businessPartner": "{{{{provider_bpn}}}}",
+      "createdOn": "{CREATED}",
+      "lastModifiedOn": "{CREATED}",
+      "validityPeriod": {VALIDITY}
+    }}
+  ]
+}}''', "the sensor housing's **single-level bill of material as planned**: one child item, the screw twin, two pieces per housing.")
+offer_aspect("05-BOM-as-planned", 2, "usage", "Offer the screw's SingleLevelUsageAsPlanned", f'''{{
+  "catenaXId": "{{{{child_twin_id}}}}",
+  "parentItems": [
+    {{
+      "catenaXId": "{{{{twin_id}}}}",
+      "quantity": {PIECES2},
+      "businessPartner": "{{{{provider_bpn}}}}",
+      "createdOn": "{CREATED}",
+      "lastModifiedOn": "{CREATED}",
+      "validityPeriod": {VALIDITY}
+    }}
+  ],
+  "customers": [ "{{{{consumer_bpn}}}}" ]
+}}''', "the screw's **single-level usage as planned**, the bill of material read upwards: it goes into the sensor housing, for customer Alice.")
+request("05-BOM-as-planned", 3, "Add the bill of material to the housing's twin", "POST",
+        "{{dtr_api}}/shell-descriptors/{{twin_id_b64}}/submodel-descriptors", headers=[("Edc-Bpn", "{{provider_bpn}}")],
+        body=descriptor("bom"),
+        tests='''test("descriptor added (201)", function () { expect(res.getStatus()).to.equal(201); });
+test("SingleLevelBomAsPlanned", function () { expect(res.getBody().idShort).to.equal("SingleLevelBomAsPlanned"); });''',
+        docs="""
+**Who:** Bob → his registry (`POST /shell-descriptors/<twin>/submodel-descriptors`).
+
+**What:** a twin grows with its data: the housing from 01-Provide gets a second submodel descriptor.
+""")
+request("05-BOM-as-planned", 4, "Register the screw's twin", "POST", "{{dtr_api}}/shell-descriptors",
+        headers=[("Edc-Bpn", "{{provider_bpn}}")],
+        body=twin_body("child_twin_id", "sensor-housing-screw-{{run_id}}",
+                       [("manufacturerId", "{{provider_bpn}}", "{{consumer_bpn}}"),
+                        ("manufacturerPartId", "{{child_part_id}}", "{{consumer_bpn}}"),
+                        ("digitalTwinType", "PartType", "PUBLIC_READABLE")], ["usage"]),
+        tests='''test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+test("id is the screw's Catena-X id", function () { expect(res.getBody().id).to.equal(bru.getVar("child_twin_id")); });''',
+        docs="""
+**Who:** Bob → his registry (`POST /shell-descriptors`).
+
+**What:** the screw is a **part type** of its own: a PartType twin with its part number (for Alice) and its usage as
+planned.
+""")
+read_twin("05-BOM-as-planned", 5, "Alice reads the housing's bill of material descriptor", "{{twin_id_b64}}", "twin_id",
+          "PartType", [("manufacturerPartId", "part_id")], ["bom"], docs="""
+**Who:** Alice → Bob's data plane → Bob's registry, with the registry token of 02-Consume.
+
+**What:** the twin Alice found by part number in 02-Consume now names a SingleLevelBomAsPlanned as well.
+""")
+fetch_aspect("05-BOM-as-planned", 6, "bom", "Fetch the SingleLevelBomAsPlanned", '''test("catenaXId is the housing's twin", function () { expect(b.catenaXId).to.equal(bru.getVar("twin_id")); });
+const item = (b.childItems || [])[0] || {};
+test("one child item: the screw's twin", function () {
+  expect(b.childItems).to.have.length(1);
+  expect(item.catenaXId).to.equal(bru.getVar("child_twin_id"));
+});
+test("two pieces per housing, from Bob", function () {
+  expect(item.quantity).to.eql({ value: 2.0, unit: "unit:piece" });
+  expect(item.businessPartner).to.equal(bru.getEnvVar("provider_bpn"));
+});
+test("valid from 2026 to 2030", function () { expect(item.validityPeriod.validFrom).to.match(/^2026-/); });''',
+             "the bill of material. Its child item is a **Catena-X id**: the next twin to look up.",
+             after=B64URL + '''
+const first = ((res.getBody() || {}).childItems || [])[0];
+if (first) { bru.setVar("child_from_bom_b64", b64url(first.catenaXId)); }''')
+read_twin("05-BOM-as-planned", 7, "Alice follows the child item to the screw's twin", "{{child_from_bom_b64}}", "child_twin_id",
+          "PartType", [("manufacturerPartId", "child_part_id")], ["usage"],
+          before_extra='\n' + need("child_from_bom_b64", "No child item yet: send 05-BOM-as-planned/06 first."), docs="""
+**Who:** Alice → Bob's data plane → Bob's registry (`GET /shell-descriptors/<child item's catenaXId>`).
+
+**What:** the id from the bill of material leads to the screw's twin: a part type with its own part number and its
+usage as planned.
+""")
+fetch_aspect("05-BOM-as-planned", 8, "usage", "Fetch the screw's SingleLevelUsageAsPlanned", '''test("catenaXId is the screw's twin", function () { expect(b.catenaXId).to.equal(bru.getVar("child_twin_id")); });
+test("the parent item is the housing: the way back up", function () {
+  expect(b.parentItems).to.have.length(1);
+  expect(b.parentItems[0].catenaXId).to.equal(bru.getVar("twin_id"));
+});
+test("planned for customer Alice", function () { expect(b.customers).to.include(bru.getEnvVar("consumer_bpn")); });''',
+             "the usage as planned names the housing as **parent**: the bill of material holds from both ends.")
+
+# ---------------------------------------------------------------------------------------------------------------- 06
+folder("06-Serialized-parts", 7, """
+# 06 · Serialized parts and the bill of material as built (CX-0127)
+
+**Bob** builds one sensor housing with serial number `SN-<run>-1` and one serialized screw into it. **Alice** finds the
+housing by part number and serial number and follows the bill of material as built.
+
+```
+twin  housing SN-<run>-1  (PartInstance)
+  ├─ SerialPart 3.0.0               partInstanceId, part type, manufacturing date and site
+  └─ SingleLevelBomAsBuilt 3.0.0    childItems: screw SN-SCREW-<run>-1
+twin  screw SN-SCREW-<run>-1  (PartInstance)
+  ├─ SerialPart 3.0.0
+  └─ SingleLevelUsageAsBuilt 3.0.0  parentItems: housing SN-<run>-1
+```
+
+Bob: 01–06. Alice: 07–13, with the registry token of 02-Consume.
+""")
+
+
+def serial_payload(twin_var, serial_var, part_var, name):
+    return f'''{{
+  "catenaXId": "{{{{{twin_var}}}}}",
+  "localIdentifiers": [
+    {{ "key": "manufacturerId", "value": "{{{{provider_bpn}}}}" }},
+    {{ "key": "partInstanceId", "value": "{{{{{serial_var}}}}}" }}
+  ],
+  "manufacturingInformation": {{
+    "date": "{CREATED}",
+    "country": "DEU",
+    "sites": [ {{ "catenaXsiteId": "BPNS000000000001", "function": "production" }} ]
+  }},
+  "partTypeInformation": {{ "manufacturerPartId": "{{{{{part_var}}}}}", "nameAtManufacturer": "{name}" }}
+}}'''
+
+
+offer_aspect("06-Serialized-parts", 1, "serial", "Offer the housing's SerialPart",
+             serial_payload("instance_twin_id", "serial_number", "part_id", "Sensor housing"),
+             "one **serialized** sensor housing: its serial number (`partInstanceId`), its part type and where and when it was made.")
+offer_aspect("06-Serialized-parts", 2, "bom_built", "Offer the housing's SingleLevelBomAsBuilt", f'''{{
+  "catenaXId": "{{{{instance_twin_id}}}}",
+  "childItems": [
+    {{
+      "catenaXId": "{{{{screw_twin_id}}}}",
+      "quantity": {PIECE1},
+      "businessPartner": "{{{{provider_bpn}}}}",
+      "hasAlternatives": false,
+      "createdOn": "{CREATED}",
+      "lastModifiedOn": "{CREATED}"
+    }}
+  ]
+}}''', "the bill of material **as built**: which serialized screw went into this very housing. `hasAlternatives: false`: no other screw could have.")
+offer_aspect("06-Serialized-parts", 3, "screw_serial", "Offer the screw's SerialPart",
+             serial_payload("screw_twin_id", "screw_serial_number", "child_part_id", "Sensor housing screw"),
+             "the serialized screw.")
+offer_aspect("06-Serialized-parts", 4, "usage_built", "Offer the screw's SingleLevelUsageAsBuilt", f'''{{
+  "catenaXId": "{{{{screw_twin_id}}}}",
+  "parentItems": [
+    {{
+      "catenaXId": "{{{{instance_twin_id}}}}",
+      "quantity": {PIECE1},
+      "businessPartner": "{{{{provider_bpn}}}}",
+      "isOnlyPotentialParent": false,
+      "createdOn": "{CREATED}",
+      "lastModifiedOn": "{CREATED}"
+    }}
+  ],
+  "customers": [ "{{{{consumer_bpn}}}}" ]
+}}''', "the screw's usage **as built**: the housing it went into. `isOnlyPotentialParent: false`: certainly that one.")
+request("06-Serialized-parts", 5, "Register the housing's part instance twin", "POST", "{{dtr_api}}/shell-descriptors",
+        headers=[("Edc-Bpn", "{{provider_bpn}}")],
+        body=twin_body("instance_twin_id", "sensor-housing-{{run_id}}-sn1",
+                       [("manufacturerId", "{{provider_bpn}}", "PUBLIC_READABLE"),
+                        ("manufacturerPartId", "{{part_id}}", "{{consumer_bpn}}"),
+                        ("partInstanceId", "{{serial_number}}", "{{consumer_bpn}}"),
+                        ("digitalTwinType", "PartInstance", "PUBLIC_READABLE")], ["serial", "bom_built"]),
+        tests='''test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+test("two submodels: SerialPart, SingleLevelBomAsBuilt", function () {
+  expect(res.getBody().submodelDescriptors.map(function (d) { return d.idShort; }).sort()).to.eql(["SerialPart", "SingleLevelBomAsBuilt"]);
+});''',
+        docs="""
+**Who:** Bob → his registry (`POST /shell-descriptors`).
+
+**What:** a **PartInstance** twin: same part number as the part type of 01-Provide, plus the serial number
+(`partInstanceId`), both released to Alice.
+""")
+request("06-Serialized-parts", 6, "Register the screw's part instance twin", "POST", "{{dtr_api}}/shell-descriptors",
+        headers=[("Edc-Bpn", "{{provider_bpn}}")],
+        body=twin_body("screw_twin_id", "sensor-housing-screw-{{run_id}}-sn1",
+                       [("manufacturerId", "{{provider_bpn}}", "PUBLIC_READABLE"),
+                        ("manufacturerPartId", "{{child_part_id}}", "{{consumer_bpn}}"),
+                        ("partInstanceId", "{{screw_serial_number}}", "{{consumer_bpn}}"),
+                        ("digitalTwinType", "PartInstance", "PUBLIC_READABLE")], ["screw_serial", "usage_built"]),
+        tests='test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });',
+        docs="**What:** the serialized screw's twin, with its SerialPart and its usage as built.")
+request("06-Serialized-parts", 7, "Alice finds the housing by part and serial number", "GET",
+        "{{dtr_endpoint}}/lookup/shells?assetIds={{lookup_part}}&assetIds={{lookup_serial}}&assetIds={{lookup_part_instance}}",
+        headers=[("Authorization", "{{dtr_token}}")],
+        before=need("dtr_token", "No registry token yet: run 02-Consume first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("exactly the housing's part instance twin", function () { expect(res.getBody().result).to.eql([bru.getVar("instance_twin_id")]); });''',
+        docs="""
+**Who:** Alice → Bob's data plane → Bob's registry (`GET /lookup/shells`, three asset ids).
+
+**What:** how a customer finds **one** serialized part: part number + serial number + `digitalTwinType=PartInstance`.
+All three must match, so the part type twin of 01-Provide (same part number) is not in the result.
+""")
+read_twin("06-Serialized-parts", 8, "Alice reads the housing's part instance twin", "{{instance_twin_id_b64}}", "instance_twin_id",
+          "PartInstance", [("manufacturerPartId", "part_id"), ("partInstanceId", "serial_number")], ["serial", "bom_built"], docs="""
+**What:** the part instance twin: its ids for Alice and two submodels, SerialPart and SingleLevelBomAsBuilt.
+""")
+fetch_aspect("06-Serialized-parts", 9, "serial", "Fetch the housing's SerialPart", '''const local = {};
+(b.localIdentifiers || []).forEach(function (l) { local[l.key] = l.value; });
+test("catenaXId is the part instance twin", function () { expect(b.catenaXId).to.equal(bru.getVar("instance_twin_id")); });
+test("partInstanceId is the serial number, manufacturerId is Bob", function () {
+  expect(local.partInstanceId).to.equal(bru.getVar("serial_number"));
+  expect(local.manufacturerId).to.equal(bru.getEnvVar("provider_bpn"));
+});
+test("of the part type with Alice's part number", function () { expect(b.partTypeInformation.manufacturerPartId).to.equal(bru.getVar("part_id")); });
+test("made in Germany at a Bob site", function () {
+  expect(b.manufacturingInformation.country).to.equal("DEU");
+  expect(b.manufacturingInformation.sites[0].catenaXsiteId).to.match(/^BPNS/);
+});''', "the SerialPart: which part type this instance is, its serial number, where and when it was made.")
+fetch_aspect("06-Serialized-parts", 10, "bom_built", "Fetch the housing's SingleLevelBomAsBuilt", '''const item = (b.childItems || [])[0] || {};
+test("catenaXId is the part instance twin", function () { expect(b.catenaXId).to.equal(bru.getVar("instance_twin_id")); });
+test("one child item: the serialized screw's twin", function () {
+  expect(b.childItems).to.have.length(1);
+  expect(item.catenaXId).to.equal(bru.getVar("screw_twin_id"));
+});
+test("exactly this screw: hasAlternatives false, one piece", function () {
+  expect(item.hasAlternatives).to.equal(false);
+  expect(item.quantity).to.eql({ value: 1.0, unit: "unit:piece" });
+});''', "the bill of material as built of **this** housing.",
+             after=B64URL + '''
+const first = ((res.getBody() || {}).childItems || [])[0];
+if (first) { bru.setVar("screw_from_bom_b64", b64url(first.catenaXId)); }''')
+read_twin("06-Serialized-parts", 11, "Alice follows the child item to the screw's twin", "{{screw_from_bom_b64}}", "screw_twin_id",
+          "PartInstance", [("manufacturerPartId", "child_part_id"), ("partInstanceId", "screw_serial_number")],
+          ["screw_serial", "usage_built"],
+          before_extra='\n' + need("screw_from_bom_b64", "No child item yet: send 06-Serialized-parts/10 first."), docs="""
+**What:** the id from the bill of material as built leads to the serialized screw's twin.
+""")
+fetch_aspect("06-Serialized-parts", 12, "screw_serial", "Fetch the screw's SerialPart", '''const local = {};
+(b.localIdentifiers || []).forEach(function (l) { local[l.key] = l.value; });
+test("partInstanceId is the screw's serial number", function () { expect(local.partInstanceId).to.equal(bru.getVar("screw_serial_number")); });
+test("of the screw's part type (05-BOM-as-planned)", function () { expect(b.partTypeInformation.manufacturerPartId).to.equal(bru.getVar("child_part_id")); });''',
+             "the screw's SerialPart: an instance of the screw part type of 05.")
+fetch_aspect("06-Serialized-parts", 13, "usage_built", "Fetch the screw's SingleLevelUsageAsBuilt", '''const parent = (b.parentItems || [])[0] || {};
+test("catenaXId is the screw's twin", function () { expect(b.catenaXId).to.equal(bru.getVar("screw_twin_id")); });
+test("the parent is the housing it was built into", function () {
+  expect(b.parentItems).to.have.length(1);
+  expect(parent.catenaXId).to.equal(bru.getVar("instance_twin_id"));
+});
+test("certainly that housing: isOnlyPotentialParent false", function () { expect(parent.isOnlyPotentialParent).to.equal(false); });
+test("for customer Alice", function () { expect(b.customers).to.include(bru.getEnvVar("consumer_bpn")); });''',
+             "the way back up: from the screw to the housing it was built into. This is what traceability follows in a recall.")
+
+# ---------------------------------------------------------------------------------------------------------------- 07
+folder("07-Cleanup", 8, """
+# 07 · Cleanup: Bob withdraws the twins and the offers
 
 Assets referenced by an agreement stay (409): contracts keep their history.
 """)
-request("04-Cleanup", 1, "Delete the digital twin", "DELETE", "{{dtr_api}}/shell-descriptors/{{twin_id_b64}}",
-        headers=[("Edc-Bpn", "{{provider_bpn}}")],
-        tests='test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });',
-        docs="**What:** removes the twin from Bob's registry.")
-cleanup = [("contractdefinitions", "dtr_contract_id", "registry contract definition"),
-           ("contractdefinitions", "pti_contract_id", "PartTypeInformation contract definition"),
-           ("policydefinitions", "dtr_policy_id", "registry usage policy"),
-           ("policydefinitions", "pti_policy_id", "Industry Core usage policy"),
-           ("policydefinitions", "access_policy_id", "access policy")]
-for seq, (kind, var, what) in enumerate(cleanup, 2):
-    request("04-Cleanup", seq, f"Delete the {what}", "DELETE", "{{provider_mgmt}}/" + kind + "/{{" + var + "}}",
-            headers=API_KEY, tests='test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });',
+twins = [("twin_id_b64", "part type twin of the housing"), ("child_twin_id_b64", "part type twin of the screw"),
+         ("instance_twin_id_b64", "part instance twin of the housing"), ("screw_twin_id_b64", "part instance twin of the screw")]
+cleanup = ([("dtr_api", "shell-descriptors", var, what, [("Edc-Bpn", "{{provider_bpn}}")]) for var, what in twins]
+           + [("provider_mgmt", "contractdefinitions", "dtr_contract_id", "registry contract definition", API_KEY),
+              ("provider_mgmt", "contractdefinitions", "pti_contract_id", "PartTypeInformation contract definition", API_KEY)]
+           + [("provider_mgmt", "contractdefinitions", f"{k}_contract_id", f"{ASPECTS[k][0]} contract definition"
+               + (" of the screw" if k == "screw_serial" else ""), API_KEY) for k in ASPECTS]
+           + [("provider_mgmt", "policydefinitions", "dtr_policy_id", "registry usage policy", API_KEY),
+              ("provider_mgmt", "policydefinitions", "pti_policy_id", "Industry Core usage policy", API_KEY),
+              ("provider_mgmt", "policydefinitions", "access_policy_id", "access policy", API_KEY),
+              ("provider_mgmt", "policydefinitions", "dtr_access_policy_id", "registry access policy", API_KEY)])
+for seq, (base, kind, var, what, headers) in enumerate(cleanup, 1):
+    request("07-Cleanup", seq, f"Delete the {what}", "DELETE", "{{" + base + "}}/" + kind + "/{{" + var + "}}",
+            headers=headers, tests='test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });',
             docs=f"**What:** withdraws the {what}.")
-for seq, (var, what) in enumerate([("dtr_asset_id", "registry asset"), ("pti_asset_id", "PartTypeInformation asset")], 7):
-    request("04-Cleanup", seq, f"Try to delete the {what}", "DELETE", "{{provider_mgmt}}/assets/{{" + var + "}}",
+for seq, (var, what) in enumerate([("dtr_asset_id", "registry asset"), ("pti_asset_id", "PartTypeInformation asset")], len(cleanup) + 1):
+    request("07-Cleanup", seq, f"Try to delete the {what}", "DELETE", "{{provider_mgmt}}/assets/{{" + var + "}}",
             headers=API_KEY,
             tests='test("kept (409): an agreement references it", function () { expect(res.getStatus()).to.equal(409); });',
-            docs=f"**What:** the {what} is referenced by Alice's agreement, so Bob's connector keeps it (409).")
+            docs=f"**What:** the {what} is referenced by an agreement, so Bob's connector keeps it (409).")
+
 
 # ---------------------------------------------------------------------------------------------------------------- env
 env = [("provider_mgmt", "http://127.0.0.1:19181/management/v4"), ("provider_dsp", "http://provider:8082/api/v1/dsp/2025-1"),
        ("provider_did", "did:web:identityhub%3A7083:provider"), ("provider_bpn", "BPNL000000000001"),
        ("consumer_mgmt", "http://127.0.0.1:29181/management/v4"), ("consumer_did", "did:web:identityhub%3A7083:consumer"),
-       ("consumer_bpn", "BPNL000000000002"), ("other_bpn", "BPNL000000000099"), ("unknown_bpn", "BPNL00000000NONE"),
+       ("consumer_bpn", "BPNL000000000002"), ("partner_mgmt", "http://127.0.0.1:39181/management/v4"),
+       ("partner_did", "did:web:identityhub%3A7083:partner"), ("partner_bpn", "BPNL000000000003"), ("other_bpn", "BPNL000000000099"), ("unknown_bpn", "BPNL00000000NONE"),
        ("connector_api_key", "password"), ("dtr_api", "http://127.0.0.1:14243/api/v3"), ("dtr_internal", "http://dtr:4243/api/v3"),
        ("data_server", "http://127.0.0.1:19080"), ("data_server_internal", "http://submodelserver:8080"),
        ("dataplane_internal", "http://tx-data-proxy:8080"), ("dataplane_public", "http://127.0.0.1:19190")]

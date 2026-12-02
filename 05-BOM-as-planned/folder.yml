@@ -1,0 +1,22 @@
+info:
+  name: 05-BOM-as-planned
+  type: folder
+  seq: 6
+
+request: {}
+
+docs:
+  content: |-
+    # 05 · Bill of material as planned (CX-0126)
+
+    **Bob** adds a child part type, a screw built into the sensor housing twice, and describes the relation from both sides. **Alice** follows it from the housing down to the screw and back.
+
+    ```
+    twin  sensor housing (PartType, 01-Provide)
+      └─ SingleLevelBomAsPlanned 3.0.0     childItems:  screw x 2
+    twin  screw (PartType)
+      └─ SingleLevelUsageAsPlanned 2.0.0   parentItems: sensor housing, customers: Alice
+    ```
+
+    Bob: 01–04. Alice: 05–08, with the registry token of 02-Consume.
+  type: text/markdown

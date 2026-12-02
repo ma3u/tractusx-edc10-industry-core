@@ -1,0 +1,36 @@
+info:
+  name: 05-Claiming to be Alice, Charlie finds no twin
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{partner_dtr_endpoint}}/lookup/shells?assetIds={{lookup_part}}"
+  headers:
+    - name: Authorization
+      value: "{{partner_dtr_token}}"
+    - name: Edc-Bpn
+      value: "{{consumer_bpn}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("partner_dtr_token")) {
+          throw new Error("No registry token for Charlie yet: send 04-Partner/04 first.");
+        }
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no twin: the part number was released to Alice only", function () { expect(res.getBody().result).to.eql([]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Charlie → **Bob's data plane** → Bob's registry, with `Edc-Bpn: BPNL000000000002` (Alice's BPN) in his request.
+
+  **What:** the lookup Alice made in 02-Consume/05, same part number. Bob's data plane (`tx-data-proxy`) drops Charlie's `Edc-Bpn` and sets the BPN of the contract's counterparty, Charlie's. For Charlie the part number matches nothing.

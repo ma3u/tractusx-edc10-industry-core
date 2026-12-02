@@ -1,5 +1,5 @@
 info:
-  name: 06-Create the Industry Core usage policy
+  name: 06-Create the registry usage policy
   type: http
   seq: 6
 
@@ -19,17 +19,17 @@ http:
             "https://w3id.org/edc/connector/management/v2"
           ],
         "@type": "PolicyDefinition",
-        "@id": "{{pti_policy_id}}",
+        "@id": "{{dtr_policy_id}}",
         "policy": {
           "@type": "Set",
-          "@id": "{{pti_policy_id}}",
+          "@id": "{{dtr_policy_id}}",
           "permission": [
             {
               "action": "use",
               "constraint": [ { "and": [
               { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
               { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
-              { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+              { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.digitalTwinRegistry:1"] }
               ] } ]
             }
           ]
@@ -49,4 +49,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** the contract for the **submodel data**: usage purpose `cx.core.industrycore:1`.
+  **What:** the contract for **registry access**: usage purpose `cx.core.digitalTwinRegistry:1`.

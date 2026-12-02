@@ -1,7 +1,7 @@
 info:
-  name: 08-Publish the PartTypeInformation offer
+  name: 09-Publish the PartTypeInformation offer
   type: http
-  seq: 8
+  seq: 9
 
 http:
   method: POST

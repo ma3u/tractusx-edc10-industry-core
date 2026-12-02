@@ -1,0 +1,24 @@
+info:
+  name: 06-Serialized-parts
+  type: folder
+  seq: 7
+
+request: {}
+
+docs:
+  content: |-
+    # 06 · Serialized parts and the bill of material as built (CX-0127)
+
+    **Bob** builds one sensor housing with serial number `SN-<run>-1` and one serialized screw into it. **Alice** finds the housing by part number and serial number and follows the bill of material as built.
+
+    ```
+    twin  housing SN-<run>-1  (PartInstance)
+      ├─ SerialPart 3.0.0               partInstanceId, part type, manufacturing date and site
+      └─ SingleLevelBomAsBuilt 3.0.0    childItems: screw SN-SCREW-<run>-1
+    twin  screw SN-SCREW-<run>-1  (PartInstance)
+      ├─ SerialPart 3.0.0
+      └─ SingleLevelUsageAsBuilt 3.0.0  parentItems: housing SN-<run>-1
+    ```
+
+    Bob: 01–06. Alice: 07–13, with the registry token of 02-Consume.
+  type: text/markdown

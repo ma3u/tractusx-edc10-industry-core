@@ -1,0 +1,71 @@
+info:
+  name: 01-Offer the housing's SerialPart
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{data_server}}/{{serial_submodel_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "catenaXId": "{{instance_twin_id}}",
+        "localIdentifiers": [
+          { "key": "manufacturerId", "value": "{{provider_bpn}}" },
+          { "key": "partInstanceId", "value": "{{serial_number}}" }
+        ],
+        "manufacturingInformation": {
+          "date": "2026-01-01T00:00:00.000Z",
+          "country": "DEU",
+          "sites": [ { "catenaXsiteId": "BPNS000000000001", "function": "production" } ]
+        },
+        "partTypeInformation": { "manufacturerPartId": "{{part_id}}", "nameAtManufacturer": "Sensor housing" }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("serial_submodel_id")) {
+          throw new Error("No ids for this run yet: send 01-Provide/01 first.");
+        }
+        bru.setVar("serial_offered", "");
+    - type: after-response
+      code: |-
+        // the submodel becomes an asset (like 01-Provide/03) and an offer under the Industry Core usage policy (like 01-Provide/09)
+        const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+        const mgmt = bru.getEnvVar("provider_mgmt");
+        await bru.sendRequest({ method: "POST", url: mgmt + "/assets", headers: headers, data: {
+          "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "Asset", "@id": bru.getVar("serial_asset_id"),
+          properties: {
+            description: "SerialPart of " + bru.getVar("part_id"),
+            "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#Submodel" },
+            "https://admin-shell.io/aas/3/0/HasSemantics/semanticId": { "@id": "urn:samm:io.catenax.serial_part:3.0.0#SerialPart" }
+          },
+          dataAddress: { "@type": "DataAddress", type: "HttpData", baseUrl: bru.getEnvVar("data_server_internal") + "/" + bru.getVar("serial_submodel_id"),
+            proxyPath: "false", proxyQueryParams: "false", proxyMethod: "false", proxyBody: "false" }
+        } });
+        await bru.sendRequest({ method: "POST", url: mgmt + "/contractdefinitions", headers: headers, data: {
+          "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "ContractDefinition", "@id": bru.getVar("serial_contract_id"),
+          accessPolicyId: bru.getVar("access_policy_id"), contractPolicyId: bru.getVar("pti_policy_id"),
+          assetsSelector: [ { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: bru.getVar("serial_asset_id") } ]
+        } });
+        bru.setVar("serial_offered", "yes");
+    - type: tests
+      code: |-
+        test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });
+        test("asset and Industry Core offer created", function () { expect(bru.getVar("serial_offered")).to.equal("yes"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his submodel server (`POST /<submodel id>`); the script → his connector (`POST /v4/assets`, `POST /v4/contractdefinitions`).
+
+  **What:** one **serialized** sensor housing: its serial number (`partInstanceId`), its part type and where and when it was made.
+
+  The aspect is a **SerialPart** (`urn:samm:io.catenax.serial_part:3.0.0#SerialPart`). Like PartTypeInformation it becomes an asset of its own and an offer under the access policy (Alice only) and the Industry Core usage policy (`cx.core.industrycore:1`).

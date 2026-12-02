@@ -13,6 +13,12 @@ variables:
     value: did:web:identityhub%3A7083:consumer
   - name: consumer_bpn
     value: BPNL000000000002
+  - name: partner_mgmt
+    value: http://127.0.0.1:39181/management/v4
+  - name: partner_did
+    value: did:web:identityhub%3A7083:partner
+  - name: partner_bpn
+    value: BPNL000000000003
   - name: other_bpn
     value: BPNL000000000099
   - name: unknown_bpn

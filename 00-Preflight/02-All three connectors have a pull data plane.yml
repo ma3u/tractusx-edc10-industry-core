@@ -1,5 +1,5 @@
 info:
-  name: 02-Both connectors have a pull data plane
+  name: 02-All three connectors have a pull data plane
   type: http
   seq: 2
 
@@ -20,11 +20,18 @@ runtime:
           headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
         });
         bru.setVar("consumer_dataplanes", JSON.stringify(r && r.data));
+        const p = await bru.sendRequest({
+          method: "GET",
+          url: bru.getEnvVar("partner_mgmt") + "/dataplanes",
+          headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+        });
+        bru.setVar("partner_dataplanes", JSON.stringify(p && p.data));
     - type: tests
       code: |-
         test("provider: status 200", function () { expect(res.getStatus()).to.equal(200); });
         test("provider: a data plane for HttpData-PULL", function () { expect(JSON.stringify(res.getBody())).to.contain("HttpData-PULL"); });
         test("consumer: a data plane for HttpData-PULL", function () { expect(bru.getVar("consumer_dataplanes")).to.contain("HttpData-PULL"); });
+        test("partner: a data plane for HttpData-PULL", function () { expect(bru.getVar("partner_dataplanes")).to.contain("HttpData-PULL"); });
 
 settings:
   encodeUrl: false
@@ -33,6 +40,6 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **Who:** Bob and Alice → their connectors (`GET /v4/dataplanes`).
+  **Who:** Bob, Alice and Charlie → their connectors (`GET /v4/dataplanes`).
 
   **What:** EDC 1.0 ships no data plane. Each connector has **siglet** registered over Data Plane Signaling; it issues (provider) and caches (consumer) the access tokens of pull transfers. `tx-data-proxy` serves the data behind it.

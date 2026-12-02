@@ -1,7 +1,7 @@
 info:
-  name: 07-Publish the registry offer
+  name: 08-Publish the registry offer
   type: http
-  seq: 7
+  seq: 8
 
 http:
   method: POST
@@ -16,7 +16,7 @@ http:
         "@context": [ "https://w3id.org/edc/connector/management/v2" ],
         "@type": "ContractDefinition",
         "@id": "{{dtr_contract_id}}",
-        "accessPolicyId": "{{access_policy_id}}",
+        "accessPolicyId": "{{dtr_access_policy_id}}",
         "contractPolicyId": "{{dtr_policy_id}}",
         "assetsSelector": [
           { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{dtr_asset_id}}" }

@@ -1,0 +1,85 @@
+info:
+  name: 05-Register the housing's part instance twin
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{instance_twin_id}}",
+        "idShort": "sensor-housing-{{run_id}}-sn1",
+        "globalAssetId": "{{instance_twin_id}}",
+        "specificAssetIds": [
+          { "name": "manufacturerId", "value": "{{provider_bpn}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "manufacturerPartId", "value": "{{part_id}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "partInstanceId", "value": "{{serial_number}}", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "digitalTwinType", "value": "PartInstance", "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } }
+        ],
+        "submodelDescriptors": [
+          {
+            "id": "{{serial_submodel_id}}",
+            "idShort": "SerialPart",
+            "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.serial_part:3.0.0#SerialPart" } ] },
+            "endpoints": [
+              {
+                "interface": "SUBMODEL-3.0",
+                "protocolInformation": {
+                  "href": "{{dataplane_internal}}/provider/{{serial_submodel_id}}/submodel",
+                  "endpointProtocol": "HTTP",
+                  "endpointProtocolVersion": [ "1.1" ],
+                  "subprotocol": "DSP",
+                  "subprotocolBody": "id={{serial_asset_id}};dspEndpoint={{provider_dsp}}",
+                  "subprotocolBodyEncoding": "plain",
+                  "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "{{bom_built_submodel_id}}",
+            "idShort": "SingleLevelBomAsBuilt",
+            "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.single_level_bom_as_built:3.0.0#SingleLevelBomAsBuilt" } ] },
+            "endpoints": [
+              {
+                "interface": "SUBMODEL-3.0",
+                "protocolInformation": {
+                  "href": "{{dataplane_internal}}/provider/{{bom_built_submodel_id}}/submodel",
+                  "endpointProtocol": "HTTP",
+                  "endpointProtocolVersion": [ "1.1" ],
+                  "subprotocol": "DSP",
+                  "subprotocolBody": "id={{bom_built_asset_id}};dspEndpoint={{provider_dsp}}",
+                  "subprotocolBodyEncoding": "plain",
+                  "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("twin registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+        test("two submodels: SerialPart, SingleLevelBomAsBuilt", function () {
+          expect(res.getBody().submodelDescriptors.map(function (d) { return d.idShort; }).sort()).to.eql(["SerialPart", "SingleLevelBomAsBuilt"]);
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`POST /shell-descriptors`).
+
+  **What:** a **PartInstance** twin: same part number as the part type of 01-Provide, plus the serial number (`partInstanceId`), both released to Alice.

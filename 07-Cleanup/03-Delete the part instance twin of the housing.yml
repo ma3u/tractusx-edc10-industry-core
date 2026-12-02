@@ -1,0 +1,26 @@
+info:
+  name: 03-Delete the part instance twin of the housing
+  type: http
+  seq: 3
+
+http:
+  method: DELETE
+  url: "{{dtr_api}}/shell-descriptors/{{instance_twin_id_b64}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** withdraws the part instance twin of the housing.

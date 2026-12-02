@@ -1,11 +1,11 @@
 info:
-  name: 07-Try to delete the registry asset
+  name: 18-Try to delete the PartTypeInformation asset
   type: http
-  seq: 7
+  seq: 18
 
 http:
   method: DELETE
-  url: "{{provider_mgmt}}/assets/{{dtr_asset_id}}"
+  url: "{{provider_mgmt}}/assets/{{pti_asset_id}}"
   headers:
     - name: X-Api-Key
       value: "{{connector_api_key}}"
@@ -23,4 +23,4 @@ settings:
   maxRedirects: 5
 
 docs: |-
-  **What:** the registry asset is referenced by Alice's agreement, so Bob's connector keeps it (409).
+  **What:** the PartTypeInformation asset is referenced by an agreement, so Bob's connector keeps it (409).

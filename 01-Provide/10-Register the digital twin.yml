@@ -1,7 +1,7 @@
 info:
-  name: 09-Register the digital twin
+  name: 10-Register the digital twin
   type: http
-  seq: 9
+  seq: 10
 
 http:
   method: POST

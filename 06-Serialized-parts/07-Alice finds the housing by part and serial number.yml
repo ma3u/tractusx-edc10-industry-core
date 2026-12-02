@@ -1,0 +1,34 @@
+info:
+  name: 07-Alice finds the housing by part and serial number
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{dtr_endpoint}}/lookup/shells?assetIds={{lookup_part}}&assetIds={{lookup_serial}}&assetIds={{lookup_part_instance}}"
+  headers:
+    - name: Authorization
+      value: "{{dtr_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_token")) {
+          throw new Error("No registry token yet: run 02-Consume first.");
+        }
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("exactly the housing's part instance twin", function () { expect(res.getBody().result).to.eql([bru.getVar("instance_twin_id")]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → Bob's data plane → Bob's registry (`GET /lookup/shells`, three asset ids).
+
+  **What:** how a customer finds **one** serialized part: part number + serial number + `digitalTwinType=PartInstance`. All three must match, so the part type twin of 01-Provide (same part number) is not in the result.

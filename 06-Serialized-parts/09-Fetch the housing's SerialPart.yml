@@ -1,0 +1,89 @@
+info:
+  name: 09-Fetch the housing's SerialPart
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{serial_href_public}}"
+  headers:
+    - name: Authorization
+      value: "{{serial_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("serial_asset_from_twin")) {
+          throw new Error("No SerialPart descriptor yet: send the request that reads its twin first.");
+        }
+        // The Industry Core contract of 02-Consume/07-10 in one go: catalog -> EDR negotiation -> EDR -> token
+        async function negotiate(assetId, dsp) {
+          const mgmt = bru.getEnvVar("consumer_mgmt");
+          const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+          const catalog = await bru.sendRequest({ method: "POST", url: mgmt + "/catalog/request", headers: headers, data: {
+            "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "CatalogRequest",
+            counterPartyAddress: dsp, counterPartyId: bru.getEnvVar("provider_did"), protocol: "dataspace-protocol-http:2025-1",
+            querySpec: { "@type": "QuerySpec", filterExpression: [
+              { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: assetId } ] }
+          } });
+          const ds = [].concat(catalog.data.dataset || []);
+          if (ds.length !== 1) { throw new Error("Bob's catalog has no offer for " + assetId); }
+          const negotiation = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs", headers: headers, data: {
+            "@context": [ "https://w3id.org/catenax/2025/9/policy/odrl.jsonld", "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+                          "https://w3id.org/edc/connector/management/v2" ],
+            "@type": "ContractRequest", counterPartyAddress: dsp, protocol: "dataspace-protocol-http:2025-1",
+            policy: { "@id": [].concat(ds[0].hasPolicy)[0]["@id"], "@type": "Offer", assigner: bru.getEnvVar("provider_did"), target: assetId,
+              permission: [ { action: "use", constraint: [ { and: [
+                { leftOperand: "Membership", operator: "eq", rightOperand: "active" },
+                { leftOperand: "FrameworkAgreement", operator: "eq", rightOperand: "DataExchangeGovernance:1.0" },
+                { leftOperand: "UsagePurpose", operator: "isAnyOf", rightOperand: [ "cx.core.industrycore:1" ] } ] } ] } ] }
+          } });
+          const negotiationId = negotiation.data["@id"];
+          let rows = [];
+          for (let i = 0; i < 20 && rows.length === 0; i++) {
+            if (i > 0) { await bru.sleep(2000); }
+            const r = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs/request", headers: headers, data: {
+              "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "QuerySpec",
+              filterExpression: [ { "@type": "Criterion", operandLeft: "contractNegotiationId", operator: "=", operandRight: negotiationId } ] } });
+            rows = Array.isArray(r.data) ? r.data : [];
+          }
+          if (rows.length === 0) { throw new Error("No EDR for " + assetId + " after 40 s"); }
+          const edr = await bru.sendRequest({ method: "GET", headers: headers,
+            url: mgmt + "/edrs/" + rows[0].transferProcessId + "/dataaddress?auto_refresh=true" });
+          return edr.data;
+        }
+        const edr = await negotiate(bru.getVar("serial_asset_from_twin"), bru.getVar("serial_dsp"));
+        bru.setVar("serial_token", edr.authorization);
+        bru.setVar("serial_edr_endpoint", edr.endpoint);
+        bru.setVar("serial_href_public", bru.getVar("serial_href").replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("the twin's href lies on the data plane of the EDR", function () { expect(bru.getVar("serial_href").indexOf(bru.getVar("serial_edr_endpoint"))).to.equal(0); });
+        const local = {};
+        (b.localIdentifiers || []).forEach(function (l) { local[l.key] = l.value; });
+        test("catenaXId is the part instance twin", function () { expect(b.catenaXId).to.equal(bru.getVar("instance_twin_id")); });
+        test("partInstanceId is the serial number, manufacturerId is Bob", function () {
+          expect(local.partInstanceId).to.equal(bru.getVar("serial_number"));
+          expect(local.manufacturerId).to.equal(bru.getEnvVar("provider_bpn"));
+        });
+        test("of the part type with Alice's part number", function () { expect(b.partTypeInformation.manufacturerPartId).to.equal(bru.getVar("part_id")); });
+        test("made in Germany at a Bob site", function () {
+          expect(b.manufacturingInformation.country).to.equal("DEU");
+          expect(b.manufacturingInformation.sites[0].catenaXsiteId).to.match(/^BPNS/);
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (script: catalog, EDR negotiation, EDR) → **Bob's data plane** (`GET <href>` with the token).
+
+  **What:** the SerialPart: which part type this instance is, its serial number, where and when it was made.
+
+  **Script:** the pre-request script does what 02-Consume/07-10 do one request at a time: find the offer of the asset the twin names, negotiate it under `cx.core.industrycore:1`, wait for the EDR and take its token.

@@ -1,0 +1,26 @@
+info:
+  name: 01-Delete the part type twin of the housing
+  type: http
+  seq: 1
+
+http:
+  method: DELETE
+  url: "{{dtr_api}}/shell-descriptors/{{twin_id_b64}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** withdraws the part type twin of the housing.

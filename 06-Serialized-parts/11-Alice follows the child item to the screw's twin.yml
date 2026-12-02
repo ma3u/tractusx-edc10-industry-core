@@ -1,0 +1,59 @@
+info:
+  name: 11-Alice follows the child item to the screw's twin
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{dtr_endpoint}}/shell-descriptors/{{screw_from_bom_b64}}"
+  headers:
+    - name: Authorization
+      value: "{{dtr_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dtr_token")) {
+          throw new Error("No registry token yet: run 02-Consume first.");
+        }
+        if (!bru.getVar("screw_from_bom_b64")) {
+          throw new Error("No child item yet: send 06-Serialized-parts/10 first.");
+        }
+    - type: tests
+      code: |-
+        const twin = res.getBody() || {};
+        const ids = {};
+        (twin.specificAssetIds || []).forEach(function (s) { ids[s.name] = s.value; });
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("globalAssetId is the Catena-X id", function () { expect(twin.globalAssetId).to.equal(bru.getVar("screw_twin_id")); });
+        test("digitalTwinType is PartInstance", function () { expect(ids.digitalTwinType).to.equal("PartInstance"); });
+        test("manufacturerPartId is visible to Alice", function () { expect(ids.manufacturerPartId).to.equal(bru.getVar("child_part_id")); });
+        test("partInstanceId is visible to Alice", function () { expect(ids.partInstanceId).to.equal(bru.getVar("screw_serial_number")); });
+        // where each aspect is: href, and the asset at Bob's connector (subprotocolBody)
+        function aspect(k, semantic, idShort) {
+          const sm = (twin.submodelDescriptors || []).filter(function (d) { return JSON.stringify(d.semanticId).indexOf(semantic) >= 0; });
+          test("one " + idShort + " submodel", function () { expect(sm.length).to.equal(1); });
+          if (sm.length !== 1) return;
+          const pi = sm[0].endpoints[0].protocolInformation;
+          const body = {};
+          pi.subprotocolBody.split(";").forEach(function (kv) { const i = kv.indexOf("="); body[kv.slice(0, i)] = kv.slice(i + 1); });
+          test(idShort + ": subprotocolBody names the asset and Bob's DSP endpoint", function () {
+            expect(body.id).to.equal(bru.getVar(k + "_asset_id"));
+            expect(body.dspEndpoint).to.equal(bru.getEnvVar("provider_dsp"));
+          });
+          bru.setVar(k + "_href", pi.href);
+          bru.setVar(k + "_asset_from_twin", body.id);
+          bru.setVar(k + "_dsp", body.dspEndpoint);
+        }
+        aspect("screw_serial", "urn:samm:io.catenax.serial_part:3.0.0#SerialPart", "SerialPart");
+        aspect("usage_built", "urn:samm:io.catenax.single_level_usage_as_built:3.0.0#SingleLevelUsageAsBuilt", "SingleLevelUsageAsBuilt");
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the id from the bill of material as built leads to the serialized screw's twin.

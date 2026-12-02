@@ -1,0 +1,104 @@
+info:
+  name: 06-Fetch the SingleLevelBomAsPlanned
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{bom_href_public}}"
+  headers:
+    - name: Authorization
+      value: "{{bom_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("bom_asset_from_twin")) {
+          throw new Error("No SingleLevelBomAsPlanned descriptor yet: send the request that reads its twin first.");
+        }
+        // The Industry Core contract of 02-Consume/07-10 in one go: catalog -> EDR negotiation -> EDR -> token
+        async function negotiate(assetId, dsp) {
+          const mgmt = bru.getEnvVar("consumer_mgmt");
+          const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+          const catalog = await bru.sendRequest({ method: "POST", url: mgmt + "/catalog/request", headers: headers, data: {
+            "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "CatalogRequest",
+            counterPartyAddress: dsp, counterPartyId: bru.getEnvVar("provider_did"), protocol: "dataspace-protocol-http:2025-1",
+            querySpec: { "@type": "QuerySpec", filterExpression: [
+              { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: assetId } ] }
+          } });
+          const ds = [].concat(catalog.data.dataset || []);
+          if (ds.length !== 1) { throw new Error("Bob's catalog has no offer for " + assetId); }
+          const negotiation = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs", headers: headers, data: {
+            "@context": [ "https://w3id.org/catenax/2025/9/policy/odrl.jsonld", "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+                          "https://w3id.org/edc/connector/management/v2" ],
+            "@type": "ContractRequest", counterPartyAddress: dsp, protocol: "dataspace-protocol-http:2025-1",
+            policy: { "@id": [].concat(ds[0].hasPolicy)[0]["@id"], "@type": "Offer", assigner: bru.getEnvVar("provider_did"), target: assetId,
+              permission: [ { action: "use", constraint: [ { and: [
+                { leftOperand: "Membership", operator: "eq", rightOperand: "active" },
+                { leftOperand: "FrameworkAgreement", operator: "eq", rightOperand: "DataExchangeGovernance:1.0" },
+                { leftOperand: "UsagePurpose", operator: "isAnyOf", rightOperand: [ "cx.core.industrycore:1" ] } ] } ] } ] }
+          } });
+          const negotiationId = negotiation.data["@id"];
+          let rows = [];
+          for (let i = 0; i < 20 && rows.length === 0; i++) {
+            if (i > 0) { await bru.sleep(2000); }
+            const r = await bru.sendRequest({ method: "POST", url: mgmt + "/edrs/request", headers: headers, data: {
+              "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "QuerySpec",
+              filterExpression: [ { "@type": "Criterion", operandLeft: "contractNegotiationId", operator: "=", operandRight: negotiationId } ] } });
+            rows = Array.isArray(r.data) ? r.data : [];
+          }
+          if (rows.length === 0) { throw new Error("No EDR for " + assetId + " after 40 s"); }
+          const edr = await bru.sendRequest({ method: "GET", headers: headers,
+            url: mgmt + "/edrs/" + rows[0].transferProcessId + "/dataaddress?auto_refresh=true" });
+          return edr.data;
+        }
+        const edr = await negotiate(bru.getVar("bom_asset_from_twin"), bru.getVar("bom_dsp"));
+        bru.setVar("bom_token", edr.authorization);
+        bru.setVar("bom_edr_endpoint", edr.endpoint);
+        bru.setVar("bom_href_public", bru.getVar("bom_href").replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+    - type: after-response
+      code: |-
+        const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        function b64url(text) {
+          const bytes = unescape(encodeURIComponent(text));
+          let out = "";
+          for (let i = 0; i < bytes.length; i += 3) {
+            const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2);
+            out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+            if (i + 1 < bytes.length) out += B64[((b & 15) << 2) | (c >> 6)];
+            if (i + 2 < bytes.length) out += B64[c & 63];
+          }
+          return out;
+        }
+        const first = ((res.getBody() || {}).childItems || [])[0];
+        if (first) { bru.setVar("child_from_bom_b64", b64url(first.catenaXId)); }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("the twin's href lies on the data plane of the EDR", function () { expect(bru.getVar("bom_href").indexOf(bru.getVar("bom_edr_endpoint"))).to.equal(0); });
+        test("catenaXId is the housing's twin", function () { expect(b.catenaXId).to.equal(bru.getVar("twin_id")); });
+        const item = (b.childItems || [])[0] || {};
+        test("one child item: the screw's twin", function () {
+          expect(b.childItems).to.have.length(1);
+          expect(item.catenaXId).to.equal(bru.getVar("child_twin_id"));
+        });
+        test("two pieces per housing, from Bob", function () {
+          expect(item.quantity).to.eql({ value: 2.0, unit: "unit:piece" });
+          expect(item.businessPartner).to.equal(bru.getEnvVar("provider_bpn"));
+        });
+        test("valid from 2026 to 2030", function () { expect(item.validityPeriod.validFrom).to.match(/^2026-/); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (script: catalog, EDR negotiation, EDR) → **Bob's data plane** (`GET <href>` with the token).
+
+  **What:** the bill of material. Its child item is a **Catena-X id**: the next twin to look up.
+
+  **Script:** the pre-request script does what 02-Consume/07-10 do one request at a time: find the offer of the asset the twin names, negotiate it under `cx.core.industrycore:1`, wait for the EDR and take its token.
