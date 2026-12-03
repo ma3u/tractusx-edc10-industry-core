@@ -2,13 +2,15 @@ info:
   name: 15-Alice starts the transfer
   type: http
   seq: 15
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: POST
   url: "{{consumer_mgmt}}/transferprocesses"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
   body:
     type: json
     data: |-

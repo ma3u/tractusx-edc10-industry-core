@@ -2,6 +2,11 @@ info:
   name: 10-Register the digital twin
   type: http
   seq: 10
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
 
 http:
   method: POST

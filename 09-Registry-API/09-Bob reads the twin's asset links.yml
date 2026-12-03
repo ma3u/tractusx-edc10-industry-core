@@ -2,6 +2,10 @@ info:
   name: 09-Bob reads the twin's asset links
   type: http
   seq: 9
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: GET

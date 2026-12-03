@@ -2,6 +2,12 @@ info:
   name: 06-Read the digital twin
   type: http
   seq: 6
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
+    - dataplane
 
 http:
   method: GET

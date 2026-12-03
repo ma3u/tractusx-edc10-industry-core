@@ -2,13 +2,15 @@ info:
   name: 05-Bob publishes the offer
   type: http
   seq: 5
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: POST
   url: "{{provider_mgmt}}/contractdefinitions"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
   body:
     type: json
     data: |-

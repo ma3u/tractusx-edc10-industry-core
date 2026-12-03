@@ -2,6 +2,11 @@ info:
   name: 06-Register the screw's part instance twin
   type: http
   seq: 6
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - dtr
 
 http:
   method: POST

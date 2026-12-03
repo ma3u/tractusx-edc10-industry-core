@@ -2,6 +2,11 @@ info:
   name: 13-Fetch the screw's SingleLevelUsageAsBuilt
   type: http
   seq: 13
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - dataplane
 
 http:
   method: GET

@@ -85,13 +85,53 @@ def prose(text):
     return "\n".join(out)
 
 
+# Tags for the Runner's and bru run's include / exclude filters (README: "Tags").
+FOLDER_TAGS = {
+    "00-Preflight": ["smoke", "journey"],
+    "01-Provide": ["journey", "cx-0126"],
+    "02-Consume": ["journey", "cx-0126"],
+    "03-Refusals": ["journey", "cx-0126"],
+    "04-Partner": ["journey", "cx-0126"],
+    "05-BOM-as-planned": ["journey", "cx-0126"],
+    "06-Serialized-parts": ["journey", "cx-0127"],
+    "07-Cleanup": ["journey", "cleanup"],
+    "08-Negotiation-step-by-step": ["standalone"],
+    "09-Registry-API": ["standalone"],
+}
+# requests that check a refusal or what must stay hidden; every folder of 03 is negative
+NEGATIVE = {("04-Partner", 5), ("04-Partner", 6), ("04-Partner", 7),
+            ("08-Negotiation-step-by-step", 23), ("09-Registry-API", 12), ("09-Registry-API", 13)}
+
+
+def tags_for(folder, seq, url):
+    tags = list(FOLDER_TAGS.get(folder, []))
+    tags.append("negative" if folder == "03-Refusals" or (folder, seq) in NEGATIVE else "positive")
+    if "_mgmt}}" in url:
+        tags.append("edc")
+    if "{{dtr_api}}" in url or "dtr_endpoint}}" in url or "/shell-descriptors" in url or "/lookup/" in url:
+        tags.append("dtr")
+    if "dataplane_public" in url or url.startswith(("{{dtr_endpoint", "{{partner_dtr_endpoint")) or "_href" in url or url.startswith(("{{neg_endpoint", "{{pti_endpoint")):
+        tags.append("dataplane")
+    if url.startswith("{{data_server}}"):
+        tags.append("submodel-server")
+    return list(dict.fromkeys(tags))
+
+
 def request(folder, seq, name, method, url, *, headers=(), body=None, before=None, after=None, tests=None, docs=""):
-    lines = ["info:", f"  name: {seq:02d}-{name}", "  type: http", f"  seq: {seq}", "", "http:", f"  method: {method}",
-             f'  url: "{url}"']
+    # The connector API key comes from the collection (Auth: API Key, inherited); a request that sets it itself
+    # inherits instead. Every other request (registry, data plane, submodel server) has no auth.
+    auth = "inherit" if tuple(API_KEY[0]) in [tuple(h) for h in headers] else None
+    headers = [h for h in headers if tuple(h) != tuple(API_KEY[0])]
+    tags = tags_for(folder, seq, url)
+    lines = ["info:", f"  name: {seq:02d}-{name}", "  type: http", f"  seq: {seq}", "  tags:"]
+    lines += [f"    - {tag}" for tag in tags]
+    lines += ["", "http:", f"  method: {method}", f'  url: "{url}"']
     if headers:
         lines.append("  headers:")
         for k, v in headers:
             lines += [f"    - name: {k}", f'      value: "{v}"']
+    if auth:
+        lines.append(f"  auth: {auth}")
     if body is not None:
         lines += ["  body:", "    type: json", "    data: |-", block(body, 6)]
     scripts = [("before-request", before), ("after-response", after), ("tests", tests)]
@@ -110,7 +150,7 @@ def request(folder, seq, name, method, url, *, headers=(), body=None, before=Non
 def folder(name, seq, docs):
     os.makedirs(os.path.join(OUT, name), exist_ok=True)
     with out(os.path.join(OUT, name, "folder.yml")) as f:
-        f.write("\n".join(["info:", f"  name: {name}", "  type: folder", f"  seq: {seq}", "", "request: {}", "", "docs:",
+        f.write("\n".join(["info:", f"  name: {name}", "  type: folder", f"  seq: {seq}", "", "request:", "  auth: inherit", "", "docs:",
                            "  content: |-", block(prose(docs), 4), "  type: text/markdown", ""]))
 
 

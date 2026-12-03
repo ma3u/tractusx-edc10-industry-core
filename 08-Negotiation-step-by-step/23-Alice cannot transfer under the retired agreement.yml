@@ -2,13 +2,15 @@ info:
   name: 23-Alice cannot transfer under the retired agreement
   type: http
   seq: 23
+  tags:
+    - standalone
+    - negative
+    - edc
 
 http:
   method: POST
   url: "{{consumer_mgmt}}/transferprocesses"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
   body:
     type: json
     data: |-

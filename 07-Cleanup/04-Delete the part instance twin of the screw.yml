@@ -2,6 +2,11 @@ info:
   name: 04-Delete the part instance twin of the screw
   type: http
   seq: 4
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - dtr
 
 http:
   method: DELETE

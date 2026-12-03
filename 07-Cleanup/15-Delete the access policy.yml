@@ -2,13 +2,16 @@ info:
   name: 15-Delete the access policy
   type: http
   seq: 15
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - edc
 
 http:
   method: DELETE
   url: "{{provider_mgmt}}/policydefinitions/{{access_policy_id}}"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
 
 runtime:
   scripts:

@@ -2,6 +2,10 @@ info:
   name: 13-The data plane may serve the submodel URL
   type: http
   seq: 13
+  tags:
+    - standalone
+    - negative
+    - dtr
 
 http:
   method: POST

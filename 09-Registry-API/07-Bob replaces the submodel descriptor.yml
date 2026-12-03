@@ -2,6 +2,10 @@ info:
   name: 07-Bob replaces the submodel descriptor
   type: http
   seq: 7
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: PUT

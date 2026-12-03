@@ -2,6 +2,11 @@ info:
   name: 10-Fetch the housing's SingleLevelBomAsBuilt
   type: http
   seq: 10
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - dataplane
 
 http:
   method: GET

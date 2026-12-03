@@ -2,6 +2,11 @@ info:
   name: 04-Register the screw's twin
   type: http
   seq: 4
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
 
 http:
   method: POST

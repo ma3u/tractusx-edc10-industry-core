@@ -2,6 +2,11 @@ info:
   name: 06-A partner the twin is not shared with finds nothing
   type: http
   seq: 6
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
 
 http:
   method: GET

@@ -2,13 +2,15 @@ info:
   name: 03-Bob creates the access policy (Alice only)
   type: http
   seq: 3
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: POST
   url: "{{provider_mgmt}}/policydefinitions"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
   body:
     type: json
     data: |-

@@ -2,6 +2,11 @@ info:
   name: 01-The registry answers
   type: http
   seq: 1
+  tags:
+    - smoke
+    - journey
+    - positive
+    - dtr
 
 http:
   method: GET

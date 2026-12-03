@@ -2,6 +2,10 @@ info:
   name: 14-Bob removes the twin's asset links
   type: http
   seq: 14
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: DELETE

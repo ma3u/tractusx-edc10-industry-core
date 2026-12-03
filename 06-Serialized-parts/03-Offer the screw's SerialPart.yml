@@ -2,6 +2,11 @@ info:
   name: 03-Offer the screw's SerialPart
   type: http
   seq: 3
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - submodel-server
 
 http:
   method: POST

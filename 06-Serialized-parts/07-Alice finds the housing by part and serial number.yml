@@ -2,6 +2,12 @@ info:
   name: 07-Alice finds the housing by part and serial number
   type: http
   seq: 7
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - dtr
+    - dataplane
 
 http:
   method: GET

@@ -2,6 +2,12 @@ info:
   name: 05-Claiming to be Alice, Charlie finds no twin
   type: http
   seq: 5
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
+    - dataplane
 
 http:
   method: GET

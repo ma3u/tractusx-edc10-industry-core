@@ -3,7 +3,8 @@ info:
   type: folder
   seq: 4
 
-request: {}
+request:
+  auth: inherit
 
 docs:
   content: |-

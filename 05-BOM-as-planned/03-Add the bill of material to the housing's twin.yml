@@ -2,6 +2,11 @@ info:
   name: 03-Add the bill of material to the housing's twin
   type: http
   seq: 3
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
 
 http:
   method: POST

@@ -2,6 +2,12 @@ info:
   name: 05-The id for another customer stays hidden
   type: http
   seq: 5
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
+    - dataplane
 
 http:
   method: GET

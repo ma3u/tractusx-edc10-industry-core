@@ -2,13 +2,15 @@ info:
   name: 22-Bob retires the agreement
   type: http
   seq: 22
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: POST
   url: "{{provider_mgmt}}/contractagreements/{{neg_provider_agreement_id}}/retire"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
   body:
     type: json
     data: |-

@@ -2,13 +2,15 @@ info:
   name: 08-Wait until the negotiation is FINALIZED
   type: http
   seq: 8
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: GET
   url: "{{consumer_mgmt}}/contractnegotiations/{{neg_negotiation_id}}/state"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
 
 runtime:
   scripts:

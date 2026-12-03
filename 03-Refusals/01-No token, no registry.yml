@@ -2,6 +2,12 @@ info:
   name: 01-No token, no registry
   type: http
   seq: 1
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
+    - dataplane
 
 http:
   method: GET

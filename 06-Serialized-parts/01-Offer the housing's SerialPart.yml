@@ -2,6 +2,11 @@ info:
   name: 01-Offer the housing's SerialPart
   type: http
   seq: 1
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - submodel-server
 
 http:
   method: POST

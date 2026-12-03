@@ -2,6 +2,10 @@ info:
   name: 12-Charlie finds nothing by the same links
   type: http
   seq: 12
+  tags:
+    - standalone
+    - negative
+    - dtr
 
 http:
   method: POST

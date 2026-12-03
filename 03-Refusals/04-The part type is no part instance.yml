@@ -2,6 +2,12 @@ info:
   name: 04-The part type is no part instance
   type: http
   seq: 4
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
+    - dataplane
 
 http:
   method: GET

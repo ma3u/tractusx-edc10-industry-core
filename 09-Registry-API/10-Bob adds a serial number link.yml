@@ -2,6 +2,10 @@ info:
   name: 10-Bob adds a serial number link
   type: http
   seq: 10
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: POST

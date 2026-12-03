@@ -2,6 +2,10 @@ info:
   name: 02-Bob registers a twin
   type: http
   seq: 2
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: POST

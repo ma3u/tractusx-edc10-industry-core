@@ -2,13 +2,16 @@ info:
   name: 10-Delete the SingleLevelBomAsBuilt contract definition
   type: http
   seq: 10
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - edc
 
 http:
   method: DELETE
   url: "{{provider_mgmt}}/contractdefinitions/{{bom_built_contract_id}}"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
 
 runtime:
   scripts:

@@ -2,6 +2,10 @@ info:
   name: 04-Bob reads the replaced twin
   type: http
   seq: 4
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: GET

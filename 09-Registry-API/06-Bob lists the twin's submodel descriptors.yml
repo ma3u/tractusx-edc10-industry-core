@@ -2,6 +2,10 @@ info:
   name: 06-Bob lists the twin's submodel descriptors
   type: http
   seq: 6
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: GET

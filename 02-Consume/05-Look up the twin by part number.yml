@@ -2,6 +2,12 @@ info:
   name: 05-Look up the twin by part number
   type: http
   seq: 5
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
+    - dataplane
 
 http:
   method: GET

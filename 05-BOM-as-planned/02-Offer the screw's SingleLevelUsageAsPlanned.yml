@@ -2,6 +2,11 @@ info:
   name: 02-Offer the screw's SingleLevelUsageAsPlanned
   type: http
   seq: 2
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - submodel-server
 
 http:
   method: POST

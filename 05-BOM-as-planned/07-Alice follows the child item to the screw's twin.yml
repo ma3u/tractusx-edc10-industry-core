@@ -2,6 +2,12 @@ info:
   name: 07-Alice follows the child item to the screw's twin
   type: http
   seq: 7
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
+    - dataplane
 
 http:
   method: GET

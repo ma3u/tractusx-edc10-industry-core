@@ -2,6 +2,10 @@ info:
   name: 15-Bob deletes the submodel descriptor
   type: http
   seq: 15
+  tags:
+    - standalone
+    - positive
+    - dtr
 
 http:
   method: DELETE

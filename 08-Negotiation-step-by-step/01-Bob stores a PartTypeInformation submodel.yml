@@ -2,6 +2,10 @@ info:
   name: 01-Bob stores a PartTypeInformation submodel
   type: http
   seq: 1
+  tags:
+    - standalone
+    - positive
+    - submodel-server
 
 http:
   method: POST

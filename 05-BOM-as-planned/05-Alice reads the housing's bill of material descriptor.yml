@@ -2,6 +2,12 @@ info:
   name: 05-Alice reads the housing's bill of material descriptor
   type: http
   seq: 5
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - dtr
+    - dataplane
 
 http:
   method: GET

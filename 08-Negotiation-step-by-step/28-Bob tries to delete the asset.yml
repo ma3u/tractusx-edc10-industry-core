@@ -2,13 +2,15 @@ info:
   name: 28-Bob tries to delete the asset
   type: http
   seq: 28
+  tags:
+    - standalone
+    - positive
+    - edc
 
 http:
   method: DELETE
   url: "{{provider_mgmt}}/assets/{{neg_asset_id}}"
-  headers:
-    - name: X-Api-Key
-      value: "{{connector_api_key}}"
+  auth: inherit
 
 runtime:
   scripts:

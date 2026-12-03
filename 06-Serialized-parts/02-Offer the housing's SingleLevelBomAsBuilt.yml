@@ -2,6 +2,11 @@ info:
   name: 02-Offer the housing's SingleLevelBomAsBuilt
   type: http
   seq: 2
+  tags:
+    - journey
+    - cx-0127
+    - positive
+    - submodel-server
 
 http:
   method: POST

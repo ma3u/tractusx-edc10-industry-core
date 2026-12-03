@@ -2,6 +2,12 @@ info:
   name: 03-An unknown twin is not found
   type: http
   seq: 3
+  tags:
+    - journey
+    - cx-0126
+    - negative
+    - dtr
+    - dataplane
 
 http:
   method: GET
