@@ -1,0 +1,23 @@
+info:
+  name: 09-Registry-API
+  type: folder
+  seq: 10
+
+request: {}
+
+docs:
+  content: |-
+    # 09 · Registry API: the rest of the AAS Registry API (SSP-001, SSP-002)
+
+    01 to 07 use the registry the way the Industry Core needs it: create a twin, add a submodel descriptor, look a twin up by id, read it, delete it. This folder calls **the other operations** of the Digital Twin Registry on a twin of its own, directly as Bob (`Edc-Bpn` = Bob, the owning tenant):
+
+    ```
+    GET  /description                                    profiles the registry implements
+    POST /shell-descriptors           ─ PUT ─ GET         create, replace, read the twin
+    POST/GET/PUT/DELETE  …/submodel-descriptors[/{id}]    one submodel descriptor
+    GET/POST/DELETE      /lookup/shells/{id}              the twin's asset links (specificAssetIds)
+    POST /lookup/shellsByAssetLink                        find twins by asset links, also as another BPN
+    POST /submodel-descriptor/authorized                  may a data plane URL be served?
+    DELETE /shell-descriptors/{id}    ─ GET 404
+    ```
+  type: text/markdown

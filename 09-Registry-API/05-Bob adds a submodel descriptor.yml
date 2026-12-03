@@ -1,0 +1,53 @@
+info:
+  name: 05-Bob adds a submodel descriptor
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{reg_submodel_id}}",
+        "idShort": "PartTypeInformation",
+        "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation" } ] },
+        "endpoints": [
+          {
+            "interface": "SUBMODEL-3.0",
+            "protocolInformation": {
+              "href": "{{dataplane_internal}}/provider/{{reg_submodel_id}}/submodel",
+              "endpointProtocol": "HTTP",
+              "endpointProtocolVersion": [ "1.1" ],
+              "subprotocol": "DSP",
+              "subprotocolBody": "id=ic-reg-{{reg_run_id}};dspEndpoint={{provider_dsp}}",
+              "subprotocolBodyEncoding": "plain",
+              "securityAttributes": [ { "type": "NONE", "key": "NONE", "value": "NONE" } ]
+            }
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("added (201)", function () { expect(res.getStatus()).to.equal(201); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`POST …/submodel-descriptors`).

@@ -1,0 +1,57 @@
+info:
+  name: 01-The registry describes itself
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{dtr_api}}/description"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Fresh ids for this folder, so it runs on its own and again and again.
+        const run = Date.now().toString(36);
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+        const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        const b64url = function (text) {
+          const bytes = unescape(encodeURIComponent(text));
+          let out = "";
+          for (let i = 0; i < bytes.length; i += 3) {
+            const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2);
+            out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+            if (i + 1 < bytes.length) out += B64[((b & 15) << 2) | (c >> 6)];
+            if (i + 2 < bytes.length) out += B64[c & 63];
+          }
+          return out;
+        };
+        const twin = "urn:uuid:" + uuid(), sm = "urn:uuid:" + uuid();
+        bru.setVar("reg_run_id", run);
+        bru.setVar("reg_twin_id", twin);
+        bru.setVar("reg_twin_id_b64", b64url(twin));
+        bru.setVar("reg_submodel_id", sm);
+        bru.setVar("reg_submodel_id_b64", b64url(sm));
+        bru.setVar("reg_part_id", "IC-REG-" + run.toUpperCase());
+        bru.setVar("reg_serial", "SN-REG-" + run.toUpperCase());
+    - type: tests
+      code: |-
+        const p = (res.getBody() || {}).profiles || [];
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("an AAS Registry (SSP-001)", function () { expect(p.join(" ")).to.contain("AssetAdministrationShellRegistryServiceSpecification/SSP-001"); });
+        test("a Discovery service (SSP-001)", function () { expect(p.join(" ")).to.contain("DiscoveryServiceSpecification/SSP-001"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his Digital Twin Registry, directly (`GET /api/v3/description`).
+
+  **What:** the AAS service profiles the registry implements. **Script:** fresh ids for this folder's twin.

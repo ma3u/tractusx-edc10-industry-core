@@ -1,0 +1,64 @@
+info:
+  name: 23-Alice cannot transfer under the retired agreement
+  type: http
+  seq: 23
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/transferprocesses"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "TransferRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "contractId": "{{neg_agreement_id}}",
+        "transferType": "HttpData-PULL"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_agreement_id")) {
+          throw new Error("No agreement yet: send 08/09 first.");
+        }
+    - type: after-response
+      code: |-
+        bru.setVar("neg_retired_transfer_id", (res.getBody() || {})["@id"] || "");
+        // The state machines run asynchronously: ask again, up to 30 times, 1 s apart.
+        const stops = ["STARTED", "TERMINATED"];
+        let state = null;
+        let attempt = 1;
+        while (stops.indexOf(state) < 0 && attempt < 30) {
+          await bru.sleep(1000);
+          attempt += 1;
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("consumer_mgmt") + "/transferprocesses/" + bru.getVar("neg_retired_transfer_id") + "/state",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          });
+          state = r && r.data && r.data.state;
+        }
+        bru.setVar("neg_retired_state", state || "");
+        bru.setVar("neg_retired_state_attempts", attempt);
+    - type: tests
+      code: |-
+        test("request accepted (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("Bob refuses it: TERMINATED, not STARTED", function () { expect(bru.getVar("neg_retired_state")).to.equal("TERMINATED"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector → Bob's connector.
+
+  **What:** Alice's connector accepts the request, Bob's connector refuses the transfer: the agreement is retired.

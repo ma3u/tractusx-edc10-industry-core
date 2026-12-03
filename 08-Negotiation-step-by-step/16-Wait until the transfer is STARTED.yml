@@ -1,0 +1,49 @@
+info:
+  name: 16-Wait until the transfer is STARTED
+  type: http
+  seq: 16
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/transferprocesses/{{neg_transfer_id}}/state"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_transfer_id")) {
+          throw new Error("No transfer yet: send 08/15 first.");
+        }
+    - type: after-response
+      code: |-
+        // The state machines run asynchronously: ask again, up to 30 times, 1 s apart.
+        const stops = ["STARTED", "TERMINATED"];
+        let state = (res.getBody() || {}).state;
+        let attempt = 1;
+        while (stops.indexOf(state) < 0 && attempt < 30) {
+          await bru.sleep(1000);
+          attempt += 1;
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("consumer_mgmt") + "/transferprocesses/" + bru.getVar("neg_transfer_id") + "/state",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          });
+          state = r && r.data && r.data.state;
+        }
+        bru.setVar("neg_transfer_state", state || "");
+        bru.setVar("neg_transfer_state_attempts", attempt);
+    - type: tests
+      code: |-
+        test("STARTED (after " + bru.getVar("neg_transfer_state_attempts") + " request(s))", function () { expect(bru.getVar("neg_transfer_state")).to.equal("STARTED"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`GET /v4/transferprocesses/{id}/state`). **What:** REQUESTED → STARTED once Bob's data plane accepted it.

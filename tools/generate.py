@@ -1477,6 +1477,607 @@ for seq, (var, what) in enumerate([("dtr_asset_id", "registry asset"), ("pti_ass
             docs=f"**What:** the {what} is referenced by an agreement, so Bob's connector keeps it (409).")
 
 
+# ---------------------------------------------------------------------------------------------------------------- 08
+def poll_state(mgmt, kind, id_var, wanted, out_var, tries=30):
+    """After-response script: ask GET /<kind>/<id>/state again until it is one of `wanted` (or a terminal state)."""
+    stops = sorted(set(wanted) | {"TERMINATED", "FINALIZED"} if kind == "contractnegotiations" else set(wanted) | {"TERMINATED"})
+    return f'''// The state machines run asynchronously: ask again, up to {tries} times, 1 s apart.
+const stops = {stops!r};
+let state = (res.getBody() || {{}}).state;
+let attempt = 1;
+while (stops.indexOf(state) < 0 && attempt < {tries}) {{
+  await bru.sleep(1000);
+  attempt += 1;
+  const r = await bru.sendRequest({{
+    method: "GET",
+    url: bru.getEnvVar("{mgmt}") + "/{kind}/" + bru.getVar("{id_var}") + "/state",
+    headers: {{ "X-Api-Key": bru.getEnvVar("connector_api_key") }}
+  }});
+  state = r && r.data && r.data.state;
+}}
+bru.setVar("{out_var}", state || "");
+bru.setVar("{out_var}_attempts", attempt);'''.replace("'", '"')
+
+
+def by_id(field, var):
+    return f'''{{
+  "@context": [ {MGMT_CTX} ],
+  "@type": "QuerySpec",
+  "filterExpression": [
+    {{ "@type": "Criterion", "operandLeft": "{field}", "operator": "=", "operandRight": "{{{{{var}}}}}" }}
+  ]
+}}'''
+
+
+def transfer_body(agreement_var):
+    return f'''{{
+  "@context": [ {MGMT_CTX} ],
+  "@type": "TransferRequest",
+  "counterPartyAddress": "{{{{provider_dsp}}}}",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "contractId": "{{{{{agreement_var}}}}}",
+  "transferType": "HttpData-PULL"
+}}'''
+
+
+def reason(kind, text):
+    return f'''{{
+  "@context": [ {MGMT_CTX} ],
+  "@type": "{kind}",
+  "reason": "{text}"
+}}'''
+
+
+NEG = "08-Negotiation-step-by-step"
+folder(NEG, 9, """
+# 08 · Negotiation step by step: contract, agreement and transfer through the Management API v4
+
+02-Consume signs its contracts with the Tractus-X **EDR negotiation** (`POST /v4/edrs`), which runs the contract
+negotiation and the transfer in one go. This folder does the same **step by step** with the EDC Management API v4,
+and walks every state Alice and Bob can see on the way:
+
+```
+Bob      asset + access policy (Alice) + usage policy (cx.core.industrycore:1) + contract definition
+Alice    catalog ─> offer id
+         POST /contractnegotiations ─> REQUESTED … AGREED … FINALIZED ─> agreement
+         agreement: by negotiation, by id, its negotiation; Bob sees the same agreement
+         POST /transferprocesses (HttpData-PULL) ─> STARTED ─> EDR ─> data
+         terminate ─> TERMINATED
+Bob      retire the agreement ─> Alice's next transfer is refused; unretire
+Bob      withdraw the offer; the asset stays (409), the agreement references it
+```
+
+The folder sets up and removes its own offer, so it runs on its own or after 07-Cleanup.
+
+**Not here: suspend and resume.** `POST /v4/transferprocesses/{id}/suspend` works (SUSPENDED on both sides), but
+on this stack a suspended transfer cannot be ended: siglet answers a **resume** with 500 "SDK error" (Bob's transfer
+goes to TERMINATING, Alice's stays RESUMED), and a **terminate** of the suspended transfer the same way (Alice's
+transfer stays TERMINATING, Bob's SUSPENDED). Each run would leave a stuck transfer behind, so the folder does not
+suspend.
+""")
+request(NEG, 1, "Bob stores a PartTypeInformation submodel", "POST", "{{data_server}}/{{neg_submodel_id}}",
+        body='''{
+  "catenaXId": "{{neg_twin_id}}",
+  "partTypeInformation": {
+    "manufacturerPartId": "{{neg_part_id}}",
+    "nameAtManufacturer": "Sensor housing (negotiated step by step)",
+    "partClassification": [
+      { "classificationStandard": "IEC", "classificationID": "61360-2:2012", "classificationDescription": "Generic part classification" }
+    ]
+  }
+}''',
+        before='''// Fresh ids for this folder, so it runs on its own and again and again.
+const run = Date.now().toString(36);
+const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+bru.setVar("neg_run_id", run);
+bru.setVar("neg_submodel_id", "urn:uuid:" + uuid());
+bru.setVar("neg_twin_id", "urn:uuid:" + uuid());
+bru.setVar("neg_part_id", "IC-NEG-" + run.toUpperCase());
+bru.setVar("neg_asset_id", "ic-neg-" + run);
+bru.setVar("neg_access_policy_id", "ic-neg-access-" + run);
+bru.setVar("neg_usage_policy_id", "ic-neg-usage-" + run);
+bru.setVar("neg_contract_id", "ic-neg-contract-" + run);
+["neg_offer_id", "neg_negotiation_id", "neg_agreement_id", "neg_transfer_id", "neg_endpoint", "neg_token",
+ "neg_retired_transfer_id", "neg_provider_agreement_id"].forEach(function (v) { bru.setVar(v, ""); });''',
+        tests='test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });',
+        docs="""
+**Who:** Bob → his submodel server.
+
+**What:** the data the contract of this folder is about. **Script:** fresh ids for this folder (asset, policies,
+contract definition), so it does not depend on 01-Provide.
+""")
+request(NEG, 2, "Bob offers it as an asset", "POST", "{{provider_mgmt}}/assets", headers=API_KEY,
+        body=f'''{{
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+  "@type": "Asset",
+  "@id": "{{{{neg_asset_id}}}}",
+  "properties": {{
+    "description": "PartTypeInformation of {{{{neg_part_id}}}}",
+    "http://purl.org/dc/terms/type": {{ "@id": "https://w3id.org/catenax/taxonomy#Submodel" }},
+    "https://admin-shell.io/aas/3/0/HasSemantics/semanticId": {{ "@id": "{PTI}" }}
+  }},
+  "dataAddress": {{
+    "@type": "DataAddress",
+    "type": "HttpData",
+    "baseUrl": "{{{{data_server_internal}}}}/{{{{neg_submodel_id}}}}",
+    "proxyPath": "false",
+    "proxyQueryParams": "false",
+    "proxyMethod": "false",
+    "proxyBody": "false"
+  }}
+}}''',
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="**Who:** Bob → his connector (`POST /v4/assets`). **What:** the submodel asset, as in 01-Provide/03.")
+request(NEG, 3, "Bob creates the access policy (Alice only)", "POST", "{{provider_mgmt}}/policydefinitions",
+        headers=API_KEY,
+        body=policy("neg_access_policy_id", "access", [MEMBERSHIP, FRAMEWORK,
+                    '{ "leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf", "rightOperand": ["{{consumer_bpn}}"] }']),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="**What:** only Alice sees the offer.")
+request(NEG, 4, "Bob creates the usage policy", "POST", "{{provider_mgmt}}/policydefinitions",
+        headers=API_KEY, body=policy("neg_usage_policy_id", "use", [MEMBERSHIP, FRAMEWORK, purpose("cx.core.industrycore:1")]),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="**What:** the contract Alice signs: usage purpose `cx.core.industrycore:1`.")
+request(NEG, 5, "Bob publishes the offer", "POST", "{{provider_mgmt}}/contractdefinitions", headers=API_KEY,
+        body=f'''{{
+  "@context": [ {MGMT_CTX} ],
+  "@type": "ContractDefinition",
+  "@id": "{{{{neg_contract_id}}}}",
+  "accessPolicyId": "{{{{neg_access_policy_id}}}}",
+  "contractPolicyId": "{{{{neg_usage_policy_id}}}}",
+  "assetsSelector": [
+    {{ "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{{{neg_asset_id}}}}" }}
+  ]
+}}''',
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="**What:** asset + access policy + usage policy = the offer in Bob's catalog.")
+request(NEG, 6, "Alice finds the offer in Bob's catalog", "POST", "{{consumer_mgmt}}/catalog/request", headers=API_KEY,
+        body=catalog_body('{ "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{neg_asset_id}}" }'),
+        before=need("neg_asset_id", "No offer of this folder yet: send 08/01 to 08/05 first."),
+        tests='''const ds = [].concat(res.getBody().dataset || []);
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("exactly this folder's offer", function () { expect(ds.length).to.equal(1); });
+test("it carries the Industry Core usage purpose", function () { expect(JSON.stringify(ds[0].hasPolicy)).to.contain("cx.core.industrycore:1"); });
+bru.setVar("neg_offer_id", [].concat(ds[0].hasPolicy)[0]["@id"]);''',
+        docs="""
+**Who:** Alice → her connector (`POST /v4/catalog/request`) → Bob's connector over DSP.
+
+**What:** the offer id Alice negotiates for (`neg_offer_id`).
+""")
+request(NEG, 7, "Alice starts the contract negotiation", "POST", "{{consumer_mgmt}}/contractnegotiations", headers=API_KEY,
+        body=edr_request("neg_offer_id", "neg_asset_id", "cx.core.industrycore:1"),
+        before=need("neg_offer_id", "No offer id yet: send 08/06 first."),
+        tests='''test("started (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("an IdResponse with the negotiation id", function () { expect(res.getBody()["@id"]).to.be.a("string").and.not.empty; });
+bru.setVar("neg_negotiation_id", res.getBody()["@id"]);''',
+        docs="""
+**Who:** Alice → her connector (`POST /v4/contractnegotiations`) → Bob's connector over DSP.
+
+**What:** only the **contract negotiation**, no transfer: the same `ContractRequest` as 02-Consume/08 sends to
+`/v4/edrs`. The answer is the negotiation id; the negotiation itself runs on in the background.
+""")
+request(NEG, 8, "Wait until the negotiation is FINALIZED", "GET",
+        "{{consumer_mgmt}}/contractnegotiations/{{neg_negotiation_id}}/state", headers=API_KEY,
+        before=need("neg_negotiation_id", "No negotiation yet: send 08/07 first."),
+        after=poll_state("consumer_mgmt", "contractnegotiations", "neg_negotiation_id", ["FINALIZED"], "neg_negotiation_state"),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("FINALIZED (after " + bru.getVar("neg_negotiation_state_attempts") + " request(s))", function () { expect(bru.getVar("neg_negotiation_state")).to.equal("FINALIZED"); });''',
+        docs="""
+**Who:** Alice → her connector (`GET /v4/contractnegotiations/{id}/state`).
+
+**What:** the consumer side runs REQUESTING → REQUESTED → AGREED → VERIFIED → FINALIZED. Bob's connector checked
+Alice's credentials (membership, framework agreement) and her BPN against the policies. The script asks again until
+the state is final.
+""")
+request(NEG, 9, "Alice reads the negotiation", "GET", "{{consumer_mgmt}}/contractnegotiations/{{neg_negotiation_id}}",
+        headers=API_KEY, before=need("neg_negotiation_id", "No negotiation yet: send 08/07 first."),
+        tests='''const n = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("FINALIZED", function () { expect(n.state).to.equal("FINALIZED"); });
+test("Alice is the CONSUMER", function () { expect(n.type).to.equal("CONSUMER"); });
+test("counter party is Bob's DSP endpoint", function () { expect(n.counterPartyAddress).to.equal(bru.getEnvVar("provider_dsp")); });
+test("it names the agreement", function () { expect(n.contractAgreementId).to.be.a("string").and.not.empty; });
+bru.setVar("neg_agreement_id", n.contractAgreementId);''',
+        docs="**Who:** Alice → her connector (`GET /v4/contractnegotiations/{id}`). **What:** the whole negotiation: type, counter party, protocol, agreement id.")
+request(NEG, 10, "Alice reads the agreement of the negotiation", "GET",
+        "{{consumer_mgmt}}/contractnegotiations/{{neg_negotiation_id}}/agreement", headers=API_KEY,
+        before=need("neg_negotiation_id", "No negotiation yet: send 08/07 first."),
+        tests='''const a = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the agreement of 08/09", function () { expect(a["@id"]).to.equal(bru.getVar("neg_agreement_id")); });
+test("for this folder's asset", function () { expect(a.assetId).to.equal(bru.getVar("neg_asset_id")); });
+test("the usage purpose Alice asked for", function () { expect(JSON.stringify(a.policy)).to.contain("cx.core.industrycore:1"); });''',
+        docs="""
+**Who:** Alice → her connector (`GET /v4/contractnegotiations/{id}/agreement`).
+
+**What:** the signed contract: asset, the usage policy both sides agreed on, provider and consumer, signing date.
+""")
+request(NEG, 11, "Alice queries her negotiations", "POST", "{{consumer_mgmt}}/contractnegotiations/request", headers=API_KEY,
+        body=by_id("id", "neg_negotiation_id"), before=need("neg_negotiation_id", "No negotiation yet: send 08/07 first."),
+        tests='''const rows = [].concat(res.getBody() || []);
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("exactly this negotiation, FINALIZED", function () {
+  expect(rows).to.have.length(1);
+  expect(rows[0].state).to.equal("FINALIZED");
+});''',
+        docs="**Who:** Alice → her connector (`POST /v4/contractnegotiations/request`). **What:** the query API with a `QuerySpec`: here by id.")
+request(NEG, 12, "Alice reads the agreement by id", "GET", "{{consumer_mgmt}}/contractagreements/{{neg_agreement_id}}",
+        headers=API_KEY, before=need("neg_agreement_id", "No agreement yet: send 08/09 first."),
+        tests='''const a = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("for this folder's asset", function () { expect(a.assetId).to.equal(bru.getVar("neg_asset_id")); });
+test("signed (contractSigningDate)", function () { expect(a.contractSigningDate).to.be.above(0); });''',
+        docs="**Who:** Alice → her connector (`GET /v4/contractagreements/{id}`).")
+request(NEG, 13, "Alice finds the negotiation of the agreement", "GET",
+        "{{consumer_mgmt}}/contractagreements/{{neg_agreement_id}}/negotiation", headers=API_KEY,
+        before=need("neg_agreement_id", "No agreement yet: send 08/09 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the negotiation of 08/07", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("neg_negotiation_id")); });''',
+        docs="**Who:** Alice → her connector (`GET /v4/contractagreements/{id}/negotiation`). **What:** the way back from a contract to how it came about.")
+request(NEG, 14, "Bob finds his copy of the agreement", "POST", "{{provider_mgmt}}/contractagreements/request", headers=API_KEY,
+        body=by_id("assetId", "neg_asset_id"), before=need("neg_agreement_id", "No agreement yet: send 08/09 first."),
+        tests='''const rows = [].concat(res.getBody() || []);
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("one agreement for this folder's asset", function () { expect(rows).to.have.length(1); });
+test("Alice is the consumer", function () { expect(rows[0].consumerId).to.equal(bru.getEnvVar("consumer_did")); });
+test("Bob is the provider", function () { expect(rows[0].providerId).to.equal(bru.getEnvVar("provider_did")); });
+test("the same usage purpose", function () { expect(JSON.stringify(rows[0].policy)).to.contain("cx.core.industrycore:1"); });
+if (rows.length === 1) { bru.setVar("neg_provider_agreement_id", rows[0]["@id"]); }''',
+        docs="""
+**Who:** Bob → his connector (`POST /v4/contractagreements/request`, by asset id).
+
+**What:** Bob's record of the same contract: Alice's DID as consumer, the same policy.
+
+**Look at:** on EDC 1.0.0-RC8 each side stores the agreement under **its own id**: Bob's `@id` is not the id Alice
+got in 08/09. Bob's id is kept as `neg_provider_agreement_id`; retire and reinstate (08/22, 08/24) need it.
+""")
+request(NEG, 15, "Alice starts the transfer", "POST", "{{consumer_mgmt}}/transferprocesses", headers=API_KEY,
+        body=transfer_body("neg_agreement_id"), before=need("neg_agreement_id", "No agreement yet: send 08/09 first."),
+        tests='''test("started (200)", function () { expect(res.getStatus()).to.equal(200); });
+bru.setVar("neg_transfer_id", res.getBody()["@id"]);''',
+        docs="""
+**Who:** Alice → her connector (`POST /v4/transferprocesses`) → Bob's connector over DSP.
+
+**What:** a **pull** transfer (`HttpData-PULL`) under the agreement. Bob's data plane (siglet) issues a token; Alice's
+connector keeps it as an EDR.
+""")
+request(NEG, 16, "Wait until the transfer is STARTED", "GET", "{{consumer_mgmt}}/transferprocesses/{{neg_transfer_id}}/state",
+        headers=API_KEY, before=need("neg_transfer_id", "No transfer yet: send 08/15 first."),
+        after=poll_state("consumer_mgmt", "transferprocesses", "neg_transfer_id", ["STARTED"], "neg_transfer_state"),
+        tests='''test("STARTED (after " + bru.getVar("neg_transfer_state_attempts") + " request(s))", function () { expect(bru.getVar("neg_transfer_state")).to.equal("STARTED"); });''',
+        docs="**Who:** Alice → her connector (`GET /v4/transferprocesses/{id}/state`). **What:** REQUESTED → STARTED once Bob's data plane accepted it.")
+request(NEG, 17, "Alice reads the transfer", "GET", "{{consumer_mgmt}}/transferprocesses/{{neg_transfer_id}}", headers=API_KEY,
+        before=need("neg_transfer_id", "No transfer yet: send 08/15 first."),
+        tests='''const t = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("Alice is the CONSUMER", function () { expect(t.type).to.equal("CONSUMER"); });
+test("under the agreement of 08/09", function () { expect(t.contractId).to.equal(bru.getVar("neg_agreement_id")); });
+test("HttpData-PULL", function () { expect(t.transferType).to.equal("HttpData-PULL"); });''',
+        docs="**Who:** Alice → her connector (`GET /v4/transferprocesses/{id}`).")
+request(NEG, 18, "Alice gets the address and token", "GET", "{{consumer_mgmt}}/edrs/{{neg_transfer_id}}/dataaddress", headers=API_KEY,
+        before=need("neg_transfer_id", "No transfer yet: send 08/15 first."),
+        tests='''const b = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("endpoint is Bob's data plane", function () { expect(b.endpoint).to.contain(bru.getEnvVar("dataplane_internal")); });
+test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+if (b.endpoint && b.authorization) {
+  bru.setVar("neg_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+  bru.setVar("neg_token", b.authorization);
+}''',
+        docs="""
+**Who:** Alice → her connector (`GET /v4/edrs/{transfer}/dataaddress`).
+
+**What:** a transfer started by hand gives the same EDR as the EDR negotiation of 02-Consume.
+""")
+request(NEG, 19, "Alice fetches the data", "GET", "{{neg_endpoint}}", headers=[("Authorization", "{{neg_token}}")],
+        before=need("neg_token", "No token yet: send 08/18 first."),
+        tests='''const b = res.getBody() || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the PartTypeInformation of this folder", function () { expect(b.partTypeInformation.manufacturerPartId).to.equal(bru.getVar("neg_part_id")); });''',
+        docs="**Who:** Alice → Bob's data plane, with the token. **What:** the submodel Bob stored in 08/01.")
+for seq, (verb, kind, wanted, what) in enumerate([("terminate", "TerminateTransfer", "TERMINATED", "terminates")], 20):
+    request(NEG, seq, f"Alice {what} the transfer", "POST", "{{consumer_mgmt}}/transferprocesses/{{neg_transfer_id}}/" + verb,
+            headers=API_KEY, body=reason(kind, f"Bruno: {verb} by hand") if kind else None,
+            before=need("neg_transfer_id", "No transfer yet: send 08/15 first."),
+            after=poll_state("consumer_mgmt", "transferprocesses", "neg_transfer_id", [wanted], "neg_transfer_state").replace(
+                "let state = (res.getBody() || {}).state;", "let state = null;"),
+            tests=f'''test("accepted (204)", function () {{ expect(res.getStatus()).to.equal(204); }});
+test("{wanted} (after " + bru.getVar("neg_transfer_state_attempts") + " request(s))", function () {{ expect(bru.getVar("neg_transfer_state")).to.equal("{wanted}"); }});''',
+            docs=f"""
+**Who:** Alice → her connector (`POST /v4/transferprocesses/{{id}}/{verb}`) → Bob's connector.
+
+**What:** Alice {what} the transfer; both connectors and Bob's data plane follow. The script waits for `{wanted}`.
+""")
+request(NEG, 21, "Alice queries her transfers", "POST", "{{consumer_mgmt}}/transferprocesses/request", headers=API_KEY,
+        body=by_id("id", "neg_transfer_id"), before=need("neg_transfer_id", "No transfer yet: send 08/15 first."),
+        tests='''const rows = [].concat(res.getBody() || []);
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("exactly this transfer, TERMINATED", function () {
+  expect(rows).to.have.length(1);
+  expect(rows[0].state).to.equal("TERMINATED");
+});''',
+        docs="**Who:** Alice → her connector (`POST /v4/transferprocesses/request`).")
+request(NEG, 22, "Bob retires the agreement", "POST", "{{provider_mgmt}}/contractagreements/{{neg_provider_agreement_id}}/retire",
+        headers=API_KEY, body='{ "@context": { "@vocab": "https://w3id.org/edc/v0.0.1/ns/" }, "reason": "Bruno: retired by hand" }',
+        before=need("neg_provider_agreement_id", "No agreement of Bob yet: send 08/14 first."),
+        tests='test("retired (204)", function () { expect(res.getStatus()).to.equal(204); });',
+        docs="""
+**Who:** Bob → his connector (`POST /v4/contractagreements/{id}/retire`).
+
+**What:** the provider ends a contract before its time. The agreement stays on record, but no new transfer may use it.
+
+**Look at:** the body names `reason` in the EDC vocabulary (`@vocab`): the management context does not define it.
+""")
+request(NEG, 23, "Alice cannot transfer under the retired agreement", "POST", "{{consumer_mgmt}}/transferprocesses",
+        headers=API_KEY, body=transfer_body("neg_agreement_id"),
+        before=need("neg_agreement_id", "No agreement yet: send 08/09 first."),
+        after='bru.setVar("neg_retired_transfer_id", (res.getBody() || {})["@id"] || "");\n' + poll_state(
+            "consumer_mgmt", "transferprocesses", "neg_retired_transfer_id", ["STARTED"], "neg_retired_state").replace(
+            "let state = (res.getBody() || {}).state;", "let state = null;"),
+        tests='''test("request accepted (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("Bob refuses it: TERMINATED, not STARTED", function () { expect(bru.getVar("neg_retired_state")).to.equal("TERMINATED"); });''',
+        docs="""
+**Who:** Alice → her connector → Bob's connector.
+
+**What:** Alice's connector accepts the request, Bob's connector refuses the transfer: the agreement is retired.
+""")
+request(NEG, 24, "Bob reinstates the agreement", "POST", "{{provider_mgmt}}/contractagreements/{{neg_provider_agreement_id}}/unretire",
+        headers=API_KEY, before=need("neg_provider_agreement_id", "No agreement of Bob yet: send 08/14 first."),
+        tests='test("reinstated (204)", function () { expect(res.getStatus()).to.equal(204); });',
+        docs="**Who:** Bob → his connector (`POST /v4/contractagreements/{id}/unretire`). **What:** the agreement is valid again.")
+for seq, (kind, var, what) in enumerate([("contractdefinitions", "neg_contract_id", "offer"),
+                                          ("policydefinitions", "neg_usage_policy_id", "usage policy"),
+                                          ("policydefinitions", "neg_access_policy_id", "access policy")], 25):
+    request(NEG, seq, f"Bob withdraws the {what}", "DELETE", "{{provider_mgmt}}/" + kind + "/{{" + var + "}}", headers=API_KEY,
+            tests='test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });',
+            docs=f"**What:** withdraws this folder's {what}.")
+request(NEG, 28, "Bob tries to delete the asset", "DELETE", "{{provider_mgmt}}/assets/{{neg_asset_id}}", headers=API_KEY,
+        tests='test("kept (409): the agreement references it", function () { expect(res.getStatus()).to.equal(409); });',
+        docs="**What:** the asset is referenced by the agreement of 08/09, so Bob's connector keeps it (409).")
+
+
+# ---------------------------------------------------------------------------------------------------------------- 09
+REG = "09-Registry-API"
+DTR_H = [("Edc-Bpn", "{{provider_bpn}}")]
+folder(REG, 10, """
+# 09 · Registry API: the rest of the AAS Registry API (SSP-001, SSP-002)
+
+01 to 07 use the registry the way the Industry Core needs it: create a twin, add a submodel descriptor, look a twin
+up by id, read it, delete it. This folder calls **the other operations** of the Digital Twin Registry on a twin of its
+own, directly as Bob (`Edc-Bpn` = Bob, the owning tenant):
+
+```
+GET  /description                                    profiles the registry implements
+POST /shell-descriptors           ─ PUT ─ GET         create, replace, read the twin
+POST/GET/PUT/DELETE  …/submodel-descriptors[/{id}]    one submodel descriptor
+GET/POST/DELETE      /lookup/shells/{id}              the twin's asset links (specificAssetIds)
+POST /lookup/shellsByAssetLink                        find twins by asset links, also as another BPN
+POST /submodel-descriptor/authorized                  may a data plane URL be served?
+DELETE /shell-descriptors/{id}    ─ GET 404
+```
+""")
+SM_BODY = f'''{{
+  "id": "{{{{reg_submodel_id}}}}",
+  "idShort": "%s",
+  "semanticId": {{ "type": "ExternalReference", "keys": [ {{ "type": "GlobalReference", "value": "{PTI}" }} ] }},
+  "endpoints": [
+    {{
+      "interface": "SUBMODEL-3.0",
+      "protocolInformation": {{
+        "href": "{{{{dataplane_internal}}}}/provider/{{{{reg_submodel_id}}}}/submodel",
+        "endpointProtocol": "HTTP",
+        "endpointProtocolVersion": [ "1.1" ],
+        "subprotocol": "DSP",
+        "subprotocolBody": "id=ic-reg-{{{{reg_run_id}}}};dspEndpoint={{{{provider_dsp}}}}",
+        "subprotocolBodyEncoding": "plain",
+        "securityAttributes": [ {{ "type": "NONE", "key": "NONE", "value": "NONE" }} ]
+      }}
+    }}
+  ]
+}}'''
+TWIN_BODY = '''{
+  "id": "{{reg_twin_id}}",
+  "idShort": "%s",
+  "globalAssetId": "{{reg_twin_id}}",
+  "specificAssetIds": [
+    { "name": "manufacturerId", "value": "{{provider_bpn}}",
+      "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+    { "name": "manufacturerPartId", "value": "{{reg_part_id}}",
+      "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+    { "name": "digitalTwinType", "value": "PartType",
+      "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } }
+  ]
+}'''
+request(REG, 1, "The registry describes itself", "GET", "{{dtr_api}}/description", headers=DTR_H,
+        before='''// Fresh ids for this folder, so it runs on its own and again and again.
+const run = Date.now().toString(36);
+const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const b64url = function (text) {
+  const bytes = unescape(encodeURIComponent(text));
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2);
+    out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+    if (i + 1 < bytes.length) out += B64[((b & 15) << 2) | (c >> 6)];
+    if (i + 2 < bytes.length) out += B64[c & 63];
+  }
+  return out;
+};
+const twin = "urn:uuid:" + uuid(), sm = "urn:uuid:" + uuid();
+bru.setVar("reg_run_id", run);
+bru.setVar("reg_twin_id", twin);
+bru.setVar("reg_twin_id_b64", b64url(twin));
+bru.setVar("reg_submodel_id", sm);
+bru.setVar("reg_submodel_id_b64", b64url(sm));
+bru.setVar("reg_part_id", "IC-REG-" + run.toUpperCase());
+bru.setVar("reg_serial", "SN-REG-" + run.toUpperCase());''',
+        tests='''const p = (res.getBody() || {}).profiles || [];
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("an AAS Registry (SSP-001)", function () { expect(p.join(" ")).to.contain("AssetAdministrationShellRegistryServiceSpecification/SSP-001"); });
+test("a Discovery service (SSP-001)", function () { expect(p.join(" ")).to.contain("DiscoveryServiceSpecification/SSP-001"); });''',
+        docs="""
+**Who:** Bob → his Digital Twin Registry, directly (`GET /api/v3/description`).
+
+**What:** the AAS service profiles the registry implements. **Script:** fresh ids for this folder's twin.
+""")
+request(REG, 2, "Bob registers a twin", "POST", "{{dtr_api}}/shell-descriptors", headers=DTR_H,
+        body=TWIN_BODY % "registry-api-{{reg_run_id}}",
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='test("registered (201)", function () { expect(res.getStatus()).to.equal(201); });',
+        docs="**What:** a part type twin without submodels; this folder adds and changes them below.")
+request(REG, 3, "Bob replaces the twin", "PUT", "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}", headers=DTR_H,
+        body=TWIN_BODY % "registry-api-{{reg_run_id}}-renamed",
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='test("replaced (204)", function () { expect(res.getStatus()).to.equal(204); });',
+        docs="""
+**Who:** Bob → his registry (`PUT /shell-descriptors/{base64url id}`).
+
+**What:** PUT replaces the **whole** descriptor: here with a new `idShort`.
+""")
+request(REG, 4, "Bob reads the replaced twin", "GET", "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the new idShort", function () { expect(res.getBody().idShort).to.equal("registry-api-" + bru.getVar("reg_run_id") + "-renamed"); });''',
+        docs="**What:** the change of 09/03 is there.")
+request(REG, 5, "Bob adds a submodel descriptor", "POST", "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors",
+        headers=DTR_H, body=SM_BODY % "PartTypeInformation", before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='test("added (201)", function () { expect(res.getStatus()).to.equal(201); });',
+        docs="**Who:** Bob → his registry (`POST …/submodel-descriptors`).")
+request(REG, 6, "Bob lists the twin's submodel descriptors", "GET",
+        "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='''const r = (res.getBody() || {}).result || [];
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("one descriptor: this folder's submodel", function () {
+  expect(r).to.have.length(1);
+  expect(r[0].id).to.equal(bru.getVar("reg_submodel_id"));
+});''',
+        docs="**Who:** Bob → his registry (`GET /shell-descriptors/{id}/submodel-descriptors`). **What:** a page of descriptors (`result`, `paging_metadata`).")
+request(REG, 7, "Bob replaces the submodel descriptor", "PUT",
+        "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors/{{reg_submodel_id_b64}}", headers=DTR_H,
+        body=SM_BODY % "PartTypeInformation-v2", before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='test("replaced (204)", function () { expect(res.getStatus()).to.equal(204); });',
+        docs="**Who:** Bob → his registry (`PUT …/submodel-descriptors/{base64url id}`).")
+request(REG, 8, "Bob reads the submodel descriptor", "GET",
+        "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors/{{reg_submodel_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests=f'''const d = res.getBody() || {{}};
+test("status 200", function () {{ expect(res.getStatus()).to.equal(200); }});
+test("the new idShort", function () {{ expect(d.idShort).to.equal("PartTypeInformation-v2"); }});
+test("the PartTypeInformation semantic id", function () {{ expect(JSON.stringify(d.semanticId)).to.contain("{PTI}"); }});''',
+        docs="**Who:** Bob → his registry (`GET …/submodel-descriptors/{base64url id}`).")
+request(REG, 9, "Bob reads the twin's asset links", "GET", "{{dtr_api}}/lookup/shells/{{reg_twin_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='''const names = [].concat(res.getBody() || []).map(function (s) { return s.name; });
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("the three specificAssetIds of 09/02", function () { expect(names).to.have.members(["manufacturerId", "manufacturerPartId", "digitalTwinType"]); });''',
+        docs="""
+**Who:** Bob → his registry (`GET /lookup/shells/{base64url id}`, Discovery SSP-001).
+
+**What:** the twin's **asset links**: the `specificAssetIds` partners search by.
+""")
+request(REG, 10, "Bob adds a serial number link", "POST", "{{dtr_api}}/lookup/shells/{{reg_twin_id_b64}}", headers=DTR_H,
+        body='''[
+  { "name": "partInstanceId", "value": "{{reg_serial}}",
+    "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } }
+]''',
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        after='''const r = await bru.sendRequest({
+  method: "GET",
+  url: bru.getEnvVar("dtr_api") + "/lookup/shells/" + bru.getVar("reg_twin_id_b64"),
+  headers: { "Edc-Bpn": bru.getEnvVar("provider_bpn") }
+});
+bru.setVar("reg_links_after_post", JSON.stringify((r && r.data) || []));''',
+        tests='''test("added (201)", function () { expect(res.getStatus()).to.equal(201); });
+test("added to the others, not replacing them (4 links now)", function () { expect(JSON.parse(bru.getVar("reg_links_after_post"))).to.have.length(4); });''',
+        docs="""
+**Who:** Bob → his registry (`POST /lookup/shells/{base64url id}`).
+
+**What:** adds asset links to a twin. On this registry (0.12.0) POST **adds**; the three links of 09/02 stay.
+""")
+request(REG, 11, "Bob finds the twin by its asset links", "POST", "{{dtr_api}}/lookup/shellsByAssetLink", headers=DTR_H,
+        body='''[
+  { "name": "manufacturerPartId", "value": "{{reg_part_id}}" },
+  { "name": "partInstanceId", "value": "{{reg_serial}}" }
+]''',
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("exactly this folder's twin", function () { expect(res.getBody().result).to.eql([bru.getVar("reg_twin_id")]); });''',
+        docs="""
+**Who:** Bob → his registry (`POST /lookup/shellsByAssetLink`).
+
+**What:** the POST form of the lookup of 02-Consume/05: several links in the body, all must match.
+""")
+request(REG, 12, "Charlie finds nothing by the same links", "POST", "{{dtr_api}}/lookup/shellsByAssetLink",
+        headers=[("Edc-Bpn", "{{partner_bpn}}")],
+        body='''[
+  { "name": "manufacturerPartId", "value": "{{reg_part_id}}" }
+]''',
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("no twin: the part number is shared with Alice only", function () { expect(res.getBody().result).to.eql([]); });''',
+        docs="""
+**Who:** the registry asked with Charlie's BPN in `Edc-Bpn`.
+
+**What:** `manufacturerPartId` is shared with Alice only, so the lookup finds nothing for Charlie. In the dataspace
+the header comes from Bob's data plane (04-Partner); here it is set directly, as the data plane would.
+""")
+request(REG, 13, "The data plane may serve the submodel URL", "POST", "{{dtr_api}}/submodel-descriptor/authorized",
+        headers=[("Edc-Bpn", "{{consumer_bpn}}")],
+        body='''{ "submodelEndpointUrl": "{{dataplane_internal}}/provider/{{reg_submodel_id}}/submodel" }''',
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        after='''const r = await bru.sendRequest({
+  method: "POST",
+  url: bru.getEnvVar("dtr_api") + "/submodel-descriptor/authorized",
+  headers: { "Edc-Bpn": bru.getEnvVar("consumer_bpn"), "Content-Type": "application/json" },
+  data: { submodelEndpointUrl: bru.getEnvVar("dataplane_internal") + "/provider/urn:uuid:not-registered/submodel" }
+}).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+bru.setVar("reg_unknown_url_status", r && r.status);''',
+        tests='''test("a registered submodel URL: 200", function () { expect(res.getStatus()).to.equal(200); });
+test("an unregistered URL: 403", function () { expect(Number(bru.getVar("reg_unknown_url_status"))).to.equal(403); });''',
+        docs="""
+**Who:** a data plane → the registry (`POST /submodel-descriptor/authorized`).
+
+**What:** the check a data plane can make before it serves a submodel: is this URL a registered submodel endpoint?
+An unknown URL is refused (403). With granular access control on, the registry would also check the BPN; this
+stack's registry runs without it.
+""")
+request(REG, 14, "Bob removes the twin's asset links", "DELETE", "{{dtr_api}}/lookup/shells/{{reg_twin_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        after='''const r = await bru.sendRequest({
+  method: "GET",
+  url: bru.getEnvVar("dtr_api") + "/lookup/shells/" + bru.getVar("reg_twin_id_b64"),
+  headers: { "Edc-Bpn": bru.getEnvVar("provider_bpn") }
+});
+bru.setVar("reg_links_after_delete", JSON.stringify((r && r.data) || null));''',
+        tests='''test("removed (204)", function () { expect(res.getStatus()).to.equal(204); });
+test("no asset links left", function () { expect(JSON.parse(bru.getVar("reg_links_after_delete"))).to.eql([]); });''',
+        docs="""
+**Who:** Bob → his registry (`DELETE /lookup/shells/{base64url id}`).
+
+**What:** removes **all** asset links of the twin; nobody finds it by lookup any more, the twin itself stays.
+""")
+request(REG, 15, "Bob deletes the submodel descriptor", "DELETE",
+        "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors/{{reg_submodel_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        tests='test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });',
+        docs="**Who:** Bob → his registry (`DELETE …/submodel-descriptors/{base64url id}`).")
+request(REG, 16, "Bob deletes the twin", "DELETE", "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}", headers=DTR_H,
+        before=need("reg_twin_id", "No ids yet: send 09/01 first."),
+        after='''const r = await bru.sendRequest({
+  method: "GET",
+  url: bru.getEnvVar("dtr_api") + "/shell-descriptors/" + bru.getVar("reg_twin_id_b64"),
+  headers: { "Edc-Bpn": bru.getEnvVar("provider_bpn") }
+}).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+bru.setVar("reg_gone_status", r && r.status);''',
+        tests='''test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+test("gone: GET answers 404", function () { expect(Number(bru.getVar("reg_gone_status"))).to.equal(404); });''',
+        docs="**Who:** Bob → his registry (`DELETE /shell-descriptors/{base64url id}`).")
+
+
 # ---------------------------------------------------------------------------------------------------------------- env
 env = [("provider_mgmt", "http://127.0.0.1:19181/management/v4"), ("provider_dsp", "http://provider:8082/api/v1/dsp/2025-1"),
        ("provider_did", "did:web:identityhub%3A7083:provider"), ("provider_bpn", "BPNL000000000001"),

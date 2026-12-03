@@ -1,0 +1,47 @@
+info:
+  name: 13-The data plane may serve the submodel URL
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{dtr_api}}/submodel-descriptor/authorized"
+  headers:
+    - name: Edc-Bpn
+      value: "{{consumer_bpn}}"
+  body:
+    type: json
+    data: |-
+      { "submodelEndpointUrl": "{{dataplane_internal}}/provider/{{reg_submodel_id}}/submodel" }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: after-response
+      code: |-
+        const r = await bru.sendRequest({
+          method: "POST",
+          url: bru.getEnvVar("dtr_api") + "/submodel-descriptor/authorized",
+          headers: { "Edc-Bpn": bru.getEnvVar("consumer_bpn"), "Content-Type": "application/json" },
+          data: { submodelEndpointUrl: bru.getEnvVar("dataplane_internal") + "/provider/urn:uuid:not-registered/submodel" }
+        }).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+        bru.setVar("reg_unknown_url_status", r && r.status);
+    - type: tests
+      code: |-
+        test("a registered submodel URL: 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("an unregistered URL: 403", function () { expect(Number(bru.getVar("reg_unknown_url_status"))).to.equal(403); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** a data plane → the registry (`POST /submodel-descriptor/authorized`).
+
+  **What:** the check a data plane can make before it serves a submodel: is this URL a registered submodel endpoint? An unknown URL is refused (403). With granular access control on, the registry would also check the BPN; this stack's registry runs without it.

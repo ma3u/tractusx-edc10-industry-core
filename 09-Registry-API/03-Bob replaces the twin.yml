@@ -1,0 +1,49 @@
+info:
+  name: 03-Bob replaces the twin
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{reg_twin_id}}",
+        "idShort": "registry-api-{{reg_run_id}}-renamed",
+        "globalAssetId": "{{reg_twin_id}}",
+        "specificAssetIds": [
+          { "name": "manufacturerId", "value": "{{provider_bpn}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "manufacturerPartId", "value": "{{reg_part_id}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "digitalTwinType", "value": "PartType",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("replaced (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`PUT /shell-descriptors/{base64url id}`).
+
+  **What:** PUT replaces the **whole** descriptor: here with a new `idShort`.

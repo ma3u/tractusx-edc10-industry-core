@@ -1,0 +1,40 @@
+info:
+  name: 12-Charlie finds nothing by the same links
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{dtr_api}}/lookup/shellsByAssetLink"
+  headers:
+    - name: Edc-Bpn
+      value: "{{partner_bpn}}"
+  body:
+    type: json
+    data: |-
+      [
+        { "name": "manufacturerPartId", "value": "{{reg_part_id}}" }
+      ]
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no twin: the part number is shared with Alice only", function () { expect(res.getBody().result).to.eql([]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** the registry asked with Charlie's BPN in `Edc-Bpn`.
+
+  **What:** `manufacturerPartId` is shared with Alice only, so the lookup finds nothing for Charlie. In the dataspace the header comes from Bob's data plane (04-Partner); here it is set directly, as the data plane would.

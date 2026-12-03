@@ -1,0 +1,40 @@
+info:
+  name: 16-Bob deletes the twin
+  type: http
+  seq: 16
+
+http:
+  method: DELETE
+  url: "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: after-response
+      code: |-
+        const r = await bru.sendRequest({
+          method: "GET",
+          url: bru.getEnvVar("dtr_api") + "/shell-descriptors/" + bru.getVar("reg_twin_id_b64"),
+          headers: { "Edc-Bpn": bru.getEnvVar("provider_bpn") }
+        }).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+        bru.setVar("reg_gone_status", r && r.status);
+    - type: tests
+      code: |-
+        test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+        test("gone: GET answers 404", function () { expect(Number(bru.getVar("reg_gone_status"))).to.equal(404); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`DELETE /shell-descriptors/{base64url id}`).

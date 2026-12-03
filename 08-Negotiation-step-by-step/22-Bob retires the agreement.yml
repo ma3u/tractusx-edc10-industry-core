@@ -1,0 +1,39 @@
+info:
+  name: 22-Bob retires the agreement
+  type: http
+  seq: 22
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/contractagreements/{{neg_provider_agreement_id}}/retire"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      { "@context": { "@vocab": "https://w3id.org/edc/v0.0.1/ns/" }, "reason": "Bruno: retired by hand" }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_provider_agreement_id")) {
+          throw new Error("No agreement of Bob yet: send 08/14 first.");
+        }
+    - type: tests
+      code: |-
+        test("retired (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/contractagreements/{id}/retire`).
+
+  **What:** the provider ends a contract before its time. The agreement stays on record, but no new transfer may use it.
+
+  **Look at:** the body names `reason` in the EDC vocabulary (`@vocab`): the management context does not define it.

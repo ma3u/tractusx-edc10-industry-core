@@ -1,0 +1,33 @@
+info:
+  name: 19-Alice fetches the data
+  type: http
+  seq: 19
+
+http:
+  method: GET
+  url: "{{neg_endpoint}}"
+  headers:
+    - name: Authorization
+      value: "{{neg_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_token")) {
+          throw new Error("No token yet: send 08/18 first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("the PartTypeInformation of this folder", function () { expect(b.partTypeInformation.manufacturerPartId).to.equal(bru.getVar("neg_part_id")); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → Bob's data plane, with the token. **What:** the submodel Bob stored in 08/01.

@@ -1,0 +1,45 @@
+info:
+  name: 15-Alice starts the transfer
+  type: http
+  seq: 15
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/transferprocesses"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "TransferRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "contractId": "{{neg_agreement_id}}",
+        "transferType": "HttpData-PULL"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_agreement_id")) {
+          throw new Error("No agreement yet: send 08/09 first.");
+        }
+    - type: tests
+      code: |-
+        test("started (200)", function () { expect(res.getStatus()).to.equal(200); });
+        bru.setVar("neg_transfer_id", res.getBody()["@id"]);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`POST /v4/transferprocesses`) → Bob's connector over DSP.
+
+  **What:** a **pull** transfer (`HttpData-PULL`) under the agreement. Bob's data plane (siglet) issues a token; Alice's connector keeps it as an EDR.

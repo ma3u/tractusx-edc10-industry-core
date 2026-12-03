@@ -1,0 +1,35 @@
+info:
+  name: 09-Bob reads the twin's asset links
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{dtr_api}}/lookup/shells/{{reg_twin_id_b64}}"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        const names = [].concat(res.getBody() || []).map(function (s) { return s.name; });
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("the three specificAssetIds of 09/02", function () { expect(names).to.have.members(["manufacturerId", "manufacturerPartId", "digitalTwinType"]); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`GET /lookup/shells/{base64url id}`, Discovery SSP-001).
+
+  **What:** the twin's **asset links**: the `specificAssetIds` partners search by.

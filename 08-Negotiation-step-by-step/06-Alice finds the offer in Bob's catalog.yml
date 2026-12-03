@@ -1,0 +1,53 @@
+info:
+  name: 06-Alice finds the offer in Bob's catalog
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/catalog/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "counterPartyId": "{{provider_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{neg_asset_id}}" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_asset_id")) {
+          throw new Error("No offer of this folder yet: send 08/01 to 08/05 first.");
+        }
+    - type: tests
+      code: |-
+        const ds = [].concat(res.getBody().dataset || []);
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("exactly this folder's offer", function () { expect(ds.length).to.equal(1); });
+        test("it carries the Industry Core usage purpose", function () { expect(JSON.stringify(ds[0].hasPolicy)).to.contain("cx.core.industrycore:1"); });
+        bru.setVar("neg_offer_id", [].concat(ds[0].hasPolicy)[0]["@id"]);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`POST /v4/catalog/request`) → Bob's connector over DSP.
+
+  **What:** the offer id Alice negotiates for (`neg_offer_id`).

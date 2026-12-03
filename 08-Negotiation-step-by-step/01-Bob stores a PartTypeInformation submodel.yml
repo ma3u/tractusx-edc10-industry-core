@@ -1,0 +1,54 @@
+info:
+  name: 01-Bob stores a PartTypeInformation submodel
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{data_server}}/{{neg_submodel_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "catenaXId": "{{neg_twin_id}}",
+        "partTypeInformation": {
+          "manufacturerPartId": "{{neg_part_id}}",
+          "nameAtManufacturer": "Sensor housing (negotiated step by step)",
+          "partClassification": [
+            { "classificationStandard": "IEC", "classificationID": "61360-2:2012", "classificationDescription": "Generic part classification" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Fresh ids for this folder, so it runs on its own and again and again.
+        const run = Date.now().toString(36);
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+        bru.setVar("neg_run_id", run);
+        bru.setVar("neg_submodel_id", "urn:uuid:" + uuid());
+        bru.setVar("neg_twin_id", "urn:uuid:" + uuid());
+        bru.setVar("neg_part_id", "IC-NEG-" + run.toUpperCase());
+        bru.setVar("neg_asset_id", "ic-neg-" + run);
+        bru.setVar("neg_access_policy_id", "ic-neg-access-" + run);
+        bru.setVar("neg_usage_policy_id", "ic-neg-usage-" + run);
+        bru.setVar("neg_contract_id", "ic-neg-contract-" + run);
+        ["neg_offer_id", "neg_negotiation_id", "neg_agreement_id", "neg_transfer_id", "neg_endpoint", "neg_token",
+         "neg_retired_transfer_id", "neg_provider_agreement_id"].forEach(function (v) { bru.setVar(v, ""); });
+    - type: tests
+      code: |-
+        test("submodel stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his submodel server.
+
+  **What:** the data the contract of this folder is about. **Script:** fresh ids for this folder (asset, policies, contract definition), so it does not depend on 01-Provide.

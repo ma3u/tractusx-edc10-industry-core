@@ -1,0 +1,28 @@
+info:
+  name: 08-Negotiation-step-by-step
+  type: folder
+  seq: 9
+
+request: {}
+
+docs:
+  content: |-
+    # 08 · Negotiation step by step: contract, agreement and transfer through the Management API v4
+
+    02-Consume signs its contracts with the Tractus-X **EDR negotiation** (`POST /v4/edrs`), which runs the contract negotiation and the transfer in one go. This folder does the same **step by step** with the EDC Management API v4, and walks every state Alice and Bob can see on the way:
+
+    ```
+    Bob      asset + access policy (Alice) + usage policy (cx.core.industrycore:1) + contract definition
+    Alice    catalog ─> offer id
+             POST /contractnegotiations ─> REQUESTED … AGREED … FINALIZED ─> agreement
+             agreement: by negotiation, by id, its negotiation; Bob sees the same agreement
+             POST /transferprocesses (HttpData-PULL) ─> STARTED ─> EDR ─> data
+             terminate ─> TERMINATED
+    Bob      retire the agreement ─> Alice's next transfer is refused; unretire
+    Bob      withdraw the offer; the asset stays (409), the agreement references it
+    ```
+
+    The folder sets up and removes its own offer, so it runs on its own or after 07-Cleanup.
+
+    **Not here: suspend and resume.** `POST /v4/transferprocesses/{id}/suspend` works (SUSPENDED on both sides), but on this stack a suspended transfer cannot be ended: siglet answers a **resume** with 500 "SDK error" (Bob's transfer goes to TERMINATING, Alice's stays RESUMED), and a **terminate** of the suspended transfer the same way (Alice's transfer stays TERMINATING, Bob's SUSPENDED). Each run would leave a stuck transfer behind, so the folder does not suspend.
+  type: text/markdown

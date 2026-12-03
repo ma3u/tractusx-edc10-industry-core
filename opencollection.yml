@@ -13,7 +13,7 @@ docs:
       ## How to use it
       1. Start the stack: `edc-1.0-stack/stack.sh up`.
       2. Select the environment **edc10-local** (top right).
-      3. **Runner → Run** (77 requests, about 90 s), or request by request with *Send*: 00 → 01 → … → 07. Each request's **Docs** tab explains it; **Tests** shows what was checked.
+      3. **Runner → Run** (121 requests, about 100 s), or request by request with *Send*: 00 → 01 → … → 09. Each request's **Docs** tab explains it; **Tests** shows what was checked.
 
       ## What is tested
 
@@ -27,6 +27,8 @@ docs:
       | 05-BOM-as-planned | positive | SingleLevelBomAsPlanned 3.0.0 on the housing, a screw part type twin with SingleLevelUsageAsPlanned 2.0.0; Alice follows child item and parent item |
       | 06-Serialized-parts | positive | SerialPart 3.0.0 and SingleLevelBomAsBuilt 3.0.0 on a housing instance, a serialized screw with SerialPart and SingleLevelUsageAsBuilt 3.0.0; lookup by part number + serial number; Alice follows the BOM as built down and back up |
       | 07-Cleanup | positive | 4 twins, 8 offers and 4 policies removed; referenced assets kept (409) |
+      | 08-Negotiation-step-by-step | positive + negative | its own offer; Management API v4 without the EDR shortcut: contract negotiation (state, read, agreement, query), agreements (by id, its negotiation, Bob's copy), transfer (state, read, EDR, data, terminate, query), retired agreement refuses a transfer, reinstated; cleanup |
+      | 09-Registry-API | positive + negative | its own twin; the rest of the AAS Registry API: description, PUT twin, submodel descriptors (list, read, PUT, DELETE), asset links (read, add, delete), lookup by asset link (also as Charlie: nothing), submodel URL authorization (unknown URL: 403), twin deleted (404) |
 
       ## Words
       - **Digital twin (AAS shell descriptor)**: the registry entry of a part type or part: its ids (`specificAssetIds`) and submodels.

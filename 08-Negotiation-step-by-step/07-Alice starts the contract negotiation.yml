@@ -1,0 +1,64 @@
+info:
+  name: 07-Alice starts the contract negotiation
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/contractnegotiations"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+            "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+            "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+            "https://w3id.org/edc/connector/management/v2"
+          ],
+        "@type": "ContractRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "policy": {
+          "@id": "{{neg_offer_id}}",
+          "@type": "Offer",
+          "assigner": "{{provider_did}}",
+          "target": "{{neg_asset_id}}",
+          "permission": [
+            {
+              "action": "use",
+              "constraint": [ { "and": [
+                { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+              ] } ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_offer_id")) {
+          throw new Error("No offer id yet: send 08/06 first.");
+        }
+    - type: tests
+      code: |-
+        test("started (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("an IdResponse with the negotiation id", function () { expect(res.getBody()["@id"]).to.be.a("string").and.not.empty; });
+        bru.setVar("neg_negotiation_id", res.getBody()["@id"]);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`POST /v4/contractnegotiations`) → Bob's connector over DSP.
+
+  **What:** only the **contract negotiation**, no transfer: the same `ContractRequest` as 02-Consume/08 sends to `/v4/edrs`. The answer is the negotiation id; the negotiation itself runs on in the background.

@@ -1,0 +1,47 @@
+info:
+  name: 02-Bob registers a twin
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{dtr_api}}/shell-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{reg_twin_id}}",
+        "idShort": "registry-api-{{reg_run_id}}",
+        "globalAssetId": "{{reg_twin_id}}",
+        "specificAssetIds": [
+          { "name": "manufacturerId", "value": "{{provider_bpn}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } },
+          { "name": "manufacturerPartId", "value": "{{reg_part_id}}",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "{{consumer_bpn}}" } ] } },
+          { "name": "digitalTwinType", "value": "PartType",
+            "externalSubjectId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "PUBLIC_READABLE" } ] } }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("registered (201)", function () { expect(res.getStatus()).to.equal(201); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** a part type twin without submodels; this folder adds and changes them below.

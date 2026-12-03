@@ -1,0 +1,46 @@
+info:
+  name: 21-Alice queries her transfers
+  type: http
+  seq: 21
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/transferprocesses/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "QuerySpec",
+        "filterExpression": [
+          { "@type": "Criterion", "operandLeft": "id", "operator": "=", "operandRight": "{{neg_transfer_id}}" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_transfer_id")) {
+          throw new Error("No transfer yet: send 08/15 first.");
+        }
+    - type: tests
+      code: |-
+        const rows = [].concat(res.getBody() || []);
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("exactly this transfer, TERMINATED", function () {
+          expect(rows).to.have.length(1);
+          expect(rows[0].state).to.equal("TERMINATED");
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`POST /v4/transferprocesses/request`).

@@ -1,0 +1,52 @@
+info:
+  name: 08-Wait until the negotiation is FINALIZED
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/contractnegotiations/{{neg_negotiation_id}}/state"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("neg_negotiation_id")) {
+          throw new Error("No negotiation yet: send 08/07 first.");
+        }
+    - type: after-response
+      code: |-
+        // The state machines run asynchronously: ask again, up to 30 times, 1 s apart.
+        const stops = ["FINALIZED", "TERMINATED"];
+        let state = (res.getBody() || {}).state;
+        let attempt = 1;
+        while (stops.indexOf(state) < 0 && attempt < 30) {
+          await bru.sleep(1000);
+          attempt += 1;
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("consumer_mgmt") + "/contractnegotiations/" + bru.getVar("neg_negotiation_id") + "/state",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          });
+          state = r && r.data && r.data.state;
+        }
+        bru.setVar("neg_negotiation_state", state || "");
+        bru.setVar("neg_negotiation_state_attempts", attempt);
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("FINALIZED (after " + bru.getVar("neg_negotiation_state_attempts") + " request(s))", function () { expect(bru.getVar("neg_negotiation_state")).to.equal("FINALIZED"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`GET /v4/contractnegotiations/{id}/state`).
+
+  **What:** the consumer side runs REQUESTING → REQUESTED → AGREED → VERIFIED → FINALIZED. Bob's connector checked Alice's credentials (membership, framework agreement) and her BPN against the policies. The script asks again until the state is final.

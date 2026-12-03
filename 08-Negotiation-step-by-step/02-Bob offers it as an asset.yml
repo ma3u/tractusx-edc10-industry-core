@@ -1,0 +1,48 @@
+info:
+  name: 02-Bob offers it as an asset
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/assets"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "Asset",
+        "@id": "{{neg_asset_id}}",
+        "properties": {
+          "description": "PartTypeInformation of {{neg_part_id}}",
+          "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#Submodel" },
+          "https://admin-shell.io/aas/3/0/HasSemantics/semanticId": { "@id": "urn:samm:io.catenax.part_type_information:1.0.0#PartTypeInformation" }
+        },
+        "dataAddress": {
+          "@type": "DataAddress",
+          "type": "HttpData",
+          "baseUrl": "{{data_server_internal}}/{{neg_submodel_id}}",
+          "proxyPath": "false",
+          "proxyQueryParams": "false",
+          "proxyMethod": "false",
+          "proxyBody": "false"
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/assets`). **What:** the submodel asset, as in 01-Provide/03.

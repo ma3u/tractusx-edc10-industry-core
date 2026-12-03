@@ -1,0 +1,36 @@
+info:
+  name: 06-Bob lists the twin's submodel descriptors
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{dtr_api}}/shell-descriptors/{{reg_twin_id_b64}}/submodel-descriptors"
+  headers:
+    - name: Edc-Bpn
+      value: "{{provider_bpn}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("reg_twin_id")) {
+          throw new Error("No ids yet: send 09/01 first.");
+        }
+    - type: tests
+      code: |-
+        const r = (res.getBody() || {}).result || [];
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("one descriptor: this folder's submodel", function () {
+          expect(r).to.have.length(1);
+          expect(r[0].id).to.equal(bru.getVar("reg_submodel_id"));
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his registry (`GET /shell-descriptors/{id}/submodel-descriptors`). **What:** a page of descriptors (`result`, `paging_metadata`).
