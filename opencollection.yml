@@ -27,7 +27,7 @@ docs:
 
     **Bob (provider, BPNL000000000001)** publishes a part type the Industry Core way: a **digital twin** in his Digital Twin Registry with a **PartTypeInformation** submodel, both offered through his connector. **Alice (consumer, BPNL000000000002)** knows only Bob's connector and the part number. She finds the registry in Bob's catalog, the twin by part number, the submodel in the twin, and fetches it under an Industry Core contract. **Charlie (partner, BPNL000000000003)** may use the registry too, but sees only what Bob released to him. Then Bob adds a **bill of material as planned** (CX-0126) and **serialized parts with their bill of material as built** (CX-0127), and Alice follows them down and back up.
 
-    Everything runs on the local **Tractus-X EDC 1.0 stack** (`edc-1.0-stack/`, docker compose project `tx-edc10`): three Tractus-X connectors on Eclipse EDC 1.0.0-RC8 (Management API v4), IdentityHub/IssuerService 1.0, siglet + `tx-data-proxy` as data plane, Digital Twin Registry 0.12.0.
+    Everything runs on the local **Tractus-X EDC 1.0 stack** (`edc-1.0-stack/`, docker compose project `tractus-x-edc-1-0`): three Tractus-X connectors on Eclipse EDC 1.0.0-RC8 (Management API v4), IdentityHub/IssuerService 1.0, siglet + `tx-data-proxy` as data plane, Digital Twin Registry 0.12.0.
 
     ## How to use it
     1. Start the stack: `edc-1.0-stack/stack.sh up`.
