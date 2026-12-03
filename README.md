@@ -24,7 +24,7 @@ In the Bruno app (3.x): open this folder as a collection, select the environment
 **Docs** tab; **Tests** shows what it checked.
 
 Before you start, read the collection's *Overview* (click the collection's name): roles, journey, what each folder
-tests, and the words (twin, specificAssetId, EDR, `Edc-Bpn`).
+tests, the words (twin, specificAssetId, EDR, `Edc-Bpn`) and the acronyms of all collections.
 
 ## The folders
 
@@ -101,8 +101,8 @@ The request files are **generated**: edit `tools/generate.py`, then `python3 too
 writes only what changed (the Bruno app watches the files), sets the tags (`FOLDER_TAGS`, `NEGATIVE`) and the auth,
 and removes requests it no longer writes. The collection's *Overview* is `opencollection.yml` (by hand).
 
-The OpenAPI specs of the APIs this collection calls (Management API v4 4.4.0, AAS Registry SSP-002, Submodel
-SSP-003, IdentityHub, ICHub) can be linked in Bruno's **API Specs** panel of the workspace.
+The OpenAPI specs of the APIs this collection calls (Management API v4 4.4.0, AAS Registry SSP-001, Submodel
+SSP-003, IdentityHub, ICHub) are in the [Bruno workspace](https://github.com/ma3u/tractusx-bruno-workspace) (`specs/`): open it with *Open Workspace* and they show in the **API Specs** panel.
 
 ## Troubleshooting
 

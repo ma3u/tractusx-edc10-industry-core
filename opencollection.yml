@@ -1,51 +1,108 @@
 opencollection: 1.0.0
 
 info:
-  name: Tractus-X EDC 1.0 Industry Core
-docs:
-  content: |-
-      # Industry Core on Tractus-X EDC 1.0: end to end
+  name: Tractus-X EDC 1.0 Industry Core (XL)
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
 
-      **Bob (provider, BPNL000000000001)** publishes a part type the Industry Core way: a **digital twin** in his Digital Twin Registry with a **PartTypeInformation** submodel, both offered through his connector. **Alice (consumer, BPNL000000000002)** knows only Bob's connector and the part number. She finds the registry in Bob's catalog, the twin by part number, the submodel in the twin, and fetches it under an Industry Core contract. **Charlie (partner, BPNL000000000003)** may use the registry too, but sees only what Bob released to him. Then Bob adds a **bill of material as planned** (CX-0126) and **serialized parts with their bill of material as built** (CX-0127), and Alice follows them down and back up.
-
-      Everything runs on the local **Tractus-X EDC 1.0 stack** (`edc-1.0-stack/`, docker compose project `tx-edc10`): three Tractus-X connectors on Eclipse EDC 1.0.0-RC8 (Management API v4), IdentityHub/IssuerService 1.0, siglet + `tx-data-proxy` as data plane, Digital Twin Registry 0.12.0.
-
-      ## How to use it
-      1. Start the stack: `edc-1.0-stack/stack.sh up`.
-      2. Select the environment **edc10-local** (top right).
-      3. **Runner → Run** (121 requests, about 100 s), or request by request with *Send*: 00 → 01 → … → 09. Each request's **Docs** tab explains it; **Tests** shows what was checked.
-      4. Only a part: Runner → **Include / Exclude tags**: `smoke` (is the stack up), `standalone` (08 and 09), exclude `standalone` (the journey 00–07), exclude `negative` (no refusals). The connector API key is set once, on the collection (*Auth*); requests inherit it. More in the README.
-
-      ## What is tested
-
-      | Folder | Positive / negative | Checks |
-      |---|---|---|
-      | 00-Preflight | positive | registry answers, pull data planes of all three connectors registered |
-      | 01-Provide | positive | submodel, registry + submodel assets, access policies (Alice; Alice and Charlie), usage policies, 2 offers, twin registered |
-      | 02-Consume | positive | registry found by `dct:type`, registry contract, twin found by part number and read through the data plane, submodel found from the twin, Industry Core contract, PartTypeInformation fetched and checked |
-      | 03-Refusals | negative | no token / forged token: 401; unknown twin: 404; PartInstance lookup: no twin; id for another customer hidden; unshared partner finds nothing; wrong usage purpose: negotiation TERMINATED; unpublished asset: not in the catalog |
-      | 04-Partner | negative | Charlie: registry offer yes, PartTypeInformation offer no; registry contract; lookup claiming Alice's BPN finds nothing; twin shows only public ids; Alice's offer id: negotiation TERMINATED |
-      | 05-BOM-as-planned | positive | SingleLevelBomAsPlanned 3.0.0 on the housing, a screw part type twin with SingleLevelUsageAsPlanned 2.0.0; Alice follows child item and parent item |
-      | 06-Serialized-parts | positive | SerialPart 3.0.0 and SingleLevelBomAsBuilt 3.0.0 on a housing instance, a serialized screw with SerialPart and SingleLevelUsageAsBuilt 3.0.0; lookup by part number + serial number; Alice follows the BOM as built down and back up |
-      | 07-Cleanup | positive | 4 twins, 8 offers and 4 policies removed; referenced assets kept (409) |
-      | 08-Negotiation-step-by-step | positive + negative | its own offer; Management API v4 without the EDR shortcut: contract negotiation (state, read, agreement, query), agreements (by id, its negotiation, Bob's copy), transfer (state, read, EDR, data, terminate, query), retired agreement refuses a transfer, reinstated; cleanup |
-      | 09-Registry-API | positive + negative | its own twin; the rest of the AAS Registry API: description, PUT twin, submodel descriptors (list, read, PUT, DELETE), asset links (read, add, delete), lookup by asset link (also as Charlie: nothing), submodel URL authorization (unknown URL: 403), twin deleted (404) |
-
-      ## Words
-      - **Digital twin (AAS shell descriptor)**: the registry entry of a part type or part: its ids (`specificAssetIds`) and submodels.
-      - **specificAssetId / externalSubjectId**: an id partners search by, and the BPN it is shared with (`PUBLIC_READABLE` = everyone).
-      - **Submodel descriptor**: semantic id of the aspect plus where to get it: `href`, and `subprotocolBody` = asset id + DSP endpoint.
-      - **EDR**: Endpoint Data Reference, the data plane address plus a short-lived token.
-      - **Edc-Bpn**: header the provider's data plane adds with the consumer's BPN; the registry filters the twins by it. A header the consumer sends is not passed on.
-      - **PartType / PartInstance**: a twin of a part type (all housings of one part number) or of one serialized part (`partInstanceId`).
-      - **Bill of material as planned / as built**: which part types go into a part type; which serialized parts went into a serialized part. The usage aspects describe the same relation from the child's side.
-  type: text/markdown
 request:
   auth:
     type: apikey
     key: X-Api-Key
     value: "{{connector_api_key}}"
     placement: header
+
+docs:
+  content: |-
+    # Industry Core on Tractus-X EDC 1.0: end to end
+
+    **Bob (provider, BPNL000000000001)** publishes a part type the Industry Core way: a **digital twin** in his Digital Twin Registry with a **PartTypeInformation** submodel, both offered through his connector. **Alice (consumer, BPNL000000000002)** knows only Bob's connector and the part number. She finds the registry in Bob's catalog, the twin by part number, the submodel in the twin, and fetches it under an Industry Core contract. **Charlie (partner, BPNL000000000003)** may use the registry too, but sees only what Bob released to him. Then Bob adds a **bill of material as planned** (CX-0126) and **serialized parts with their bill of material as built** (CX-0127), and Alice follows them down and back up.
+
+    Everything runs on the local **Tractus-X EDC 1.0 stack** (`edc-1.0-stack/`, docker compose project `tx-edc10`): three Tractus-X connectors on Eclipse EDC 1.0.0-RC8 (Management API v4), IdentityHub/IssuerService 1.0, siglet + `tx-data-proxy` as data plane, Digital Twin Registry 0.12.0.
+
+    ## How to use it
+    1. Start the stack: `edc-1.0-stack/stack.sh up`.
+    2. Select the environment **edc10-local** (top right).
+    3. **Runner → Run** (121 requests, about 100 s), or request by request with *Send*: 00 → 01 → … → 09. Each request's **Docs** tab explains it; **Tests** shows what was checked.
+    4. Only a part: Runner → **Include / Exclude tags**: `smoke` (is the stack up), `standalone` (08 and 09), exclude `standalone` (the journey 00–07), exclude `negative` (no refusals). The connector API key is set once, on the collection (*Auth*); requests inherit it. More in the README.
+
+    ## What is tested
+
+    | Folder | Positive / negative | Checks |
+    |---|---|---|
+    | 00-Preflight | positive | registry answers, pull data planes of all three connectors registered |
+    | 01-Provide | positive | submodel, registry + submodel assets, access policies (Alice; Alice and Charlie), usage policies, 2 offers, twin registered |
+    | 02-Consume | positive | registry found by `dct:type`, registry contract, twin found by part number and read through the data plane, submodel found from the twin, Industry Core contract, PartTypeInformation fetched and checked |
+    | 03-Refusals | negative | no token / forged token: 401; unknown twin: 404; PartInstance lookup: no twin; id for another customer hidden; unshared partner finds nothing; wrong usage purpose: negotiation TERMINATED; unpublished asset: not in the catalog |
+    | 04-Partner | negative | Charlie: registry offer yes, PartTypeInformation offer no; registry contract; lookup claiming Alice's BPN finds nothing; twin shows only public ids; Alice's offer id: negotiation TERMINATED |
+    | 05-BOM-as-planned | positive | SingleLevelBomAsPlanned 3.0.0 on the housing, a screw part type twin with SingleLevelUsageAsPlanned 2.0.0; Alice follows child item and parent item |
+    | 06-Serialized-parts | positive | SerialPart 3.0.0 and SingleLevelBomAsBuilt 3.0.0 on a housing instance, a serialized screw with SerialPart and SingleLevelUsageAsBuilt 3.0.0; lookup by part number + serial number; Alice follows the BOM as built down and back up |
+    | 07-Cleanup | positive | 4 twins, 8 offers and 4 policies removed; referenced assets kept (409) |
+    | 08-Negotiation-step-by-step | positive + negative | its own offer; Management API v4 without the EDR shortcut: contract negotiation (state, read, agreement, query), agreements (by id, its negotiation, Bob's copy), transfer (state, read, EDR, data, terminate, query), retired agreement refuses a transfer, reinstated; cleanup |
+    | 09-Registry-API | positive + negative | its own twin; the rest of the AAS Registry API: description, PUT twin, submodel descriptors (list, read, PUT, DELETE), asset links (read, add, delete), lookup by asset link (also as Charlie: nothing), submodel URL authorization (unknown URL: 403), twin deleted (404) |
+
+    ## Words
+    - **Digital twin (AAS shell descriptor)**: the registry entry of a part type or part: its ids (`specificAssetIds`) and submodels.
+    - **specificAssetId / externalSubjectId**: an id partners search by, and the BPN it is shared with (`PUBLIC_READABLE` = everyone).
+    - **Submodel descriptor**: semantic id of the aspect plus where to get it: `href`, and `subprotocolBody` = asset id + DSP endpoint.
+    - **EDR**: Endpoint Data Reference, the data plane address plus a short-lived token.
+    - **Edc-Bpn**: header the provider's data plane adds with the consumer's BPN; the registry filters the twins by it. A header the consumer sends is not passed on.
+    - **PartType / PartInstance**: a twin of a part type (all housings of one part number) or of one serialized part (`partInstanceId`).
+    - **Bill of material as planned / as built**: which part types go into a part type; which serialized parts went into a serialized part. The usage aspects describe the same relation from the child's side.
+
+    <!-- glossary:begin -->
+    ## Words and acronyms (all collections)
+
+    | Word | Stands for | What it is here |
+    |---|---|---|
+    | **AAS** | Asset Administration Shell | The IDTA standard for digital twins. The registry stores one AAS *shell descriptor* per twin: its ids and where its submodels are. |
+    | **Access / usage policy** | | Two ODRL policies on an offer. The *access* policy decides who sees the offer in the catalog; the *usage* policy is what the contract says (for example the purpose). |
+    | **Agreement** | contract agreement | The result of a finalised negotiation. Provider and consumer each store it, under different ids. |
+    | **Asset** | | What a connector offers: a name for a data address (the submodel server, the registry). Never the data itself. |
+    | **BDRS** | BPN-DID Resolution Service | Maps BPNs to DIDs, so a policy with a BPN can be checked against the DID in a presentation. Answers only members who show a MembershipCredential. |
+    | **BOM** | Bill of Material | *As planned* (CX-0126): which part types go into a part type. *As built* (CX-0127): which serialized parts went into a serialized part. |
+    | **BPN, BPNL** | Business Partner Number (Legal entity) | The Catena-X id of a company (`BPNL…`); `BPNS` a site, `BPNA` an address. Bob is `BPNL000000000001`. |
+    | **Catalog** | DSP catalog | The offers a provider shows one consumer, filtered by the access policies. |
+    | **Contract definition** | offer | Management API object that binds assets to an access and a usage policy. |
+    | **Control plane / data plane** | | The control plane negotiates and manages (Management API, DSP); the data plane moves the data. On EDC 1.0 the data plane is siglet with `tx-data-proxy`; on the 0.12 umbrella it is the Tractus-X data plane. |
+    | **CX-0126, CX-0127** | Catena-X standards | Industry Core: Part Type (twin of a part number) and Part Instance (twin of one serialized part). |
+    | **DCP** | Decentralized Claims Protocol | Eclipse protocol: how a connector asks another participant's credential service for a presentation, and how an issuer issues credentials. |
+    | **DID, did:web** | Decentralized Identifier | A participant's id with a DID document (keys, service endpoints). `did:web` serves the document over HTTP(S); `%3A` in the DID is the port colon. |
+    | **DSP** | Dataspace Protocol | Eclipse protocol between connectors: catalog, contract negotiation, transfer process. |
+    | **DTR** | Digital Twin Registry | The Tractus-X AAS registry (`/api/v3`). Consumers reach it through the provider's connector. |
+    | **EDC** | Eclipse Dataspace Components | The connector framework. **Tractus-X EDC** is the Catena-X distribution of it (0.12.3 on the umbrella, the 1.0 port here). |
+    | **EDR** | Endpoint Data Reference | What a consumer gets when a transfer starts: the data plane's address plus a short-lived token. The consumer then calls the data plane like any HTTP API with `Authorization: <token>`. Tractus-X adds `/edrs` (Management API v3 and v4): negotiate and transfer in one call, keep the EDR, refresh its token. |
+    | **Edc-Bpn** | | Header the provider's data plane adds with the consumer's BPN. The registry filters the twins by it. |
+    | **ICHub** | Industry Core Hub | Tractus-X app that creates twins and submodels and offers them through the connector. |
+    | **IdentityHub** | | Eclipse component that holds a participant's DID, keys and credentials. It contains the STS and the credential service. One IdentityHub serves several *participant contexts*. |
+    | **IssuerService** | | Eclipse component that issues credentials over DCP. |
+    | **JWT, JOSE** | JSON Web Token; JSON Object Signing and Encryption | The signed envelope of tokens, credentials and presentations (`header.payload.signature`, base64url). |
+    | **Management API** | | The connector's admin API: assets, policies, contract definitions, negotiations, transfers, EDRs. v3 on the 0.12 umbrella, v4 on EDC 1.0. |
+    | **MembershipCredential** | | The VC that says a participant is a Catena-X member. BDRS and the connectors check it. |
+    | **Negotiation** | contract negotiation | The DSP exchange that turns an offer into an agreement: REQUESTED → … → FINALIZED (or TERMINATED). |
+    | **ODRL** | Open Digital Rights Language | The W3C policy language of offers: permissions with constraints (`leftOperand`, `operator`, `rightOperand`). |
+    | **Participant context** | | IdentityHub's tenant for one participant: its DID, keys, STS account and credentials. |
+    | **PartType / PartInstance** | | A twin of a part type (all parts of one part number) or of one serialized part (`partInstanceId`). |
+    | **SAMM** | Semantic Aspect Meta Model | Describes a submodel's aspect; its semantic id (`urn:samm:io.catenax…`) tells which model a submodel follows. |
+    | **specificAssetId** | | An id partners search a twin by (`manufacturerPartId`, `partInstanceId`, …), with the BPNs allowed to see it (`externalSubjectId`). |
+    | **SSP-001 … 003** | Service Specification Profile | IDTA profiles of the AAS API: SSP-001 (full) and SSP-002 (read only) for the registry, SSP-003 for the submodel service. |
+    | **STS** | Secure Token Service | Signs a participant's self-issued ID tokens. With a scope it adds an access token for the participant's credential service. |
+    | **Submodel** | | One aspect of a twin (PartTypeInformation, SerialPart, SingleLevelBomAsBuilt, …), served by the submodel server behind the connector. |
+    | **TCK** | Technology Compatibility Kit | Conformance tests: the DSP and DCP TCKs check a connector against the protocols. |
+    | **Transfer process** | | The DSP exchange after an agreement: STARTED gives the EDR; TERMINATED ends it. |
+    | **VC, VP** | Verifiable Credential, Verifiable Presentation | W3C: a signed claim about a participant, and a signed bundle of credentials for one verifier. VCDM 2.0 envelopes each as a JWT. |
+
+    <!-- glossary:end -->
+  type: text/markdown
 bundled: false
 extensions:
   bruno:
