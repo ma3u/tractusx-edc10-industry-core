@@ -1,0 +1,43 @@
+info:
+  name: 08-Get the address and token of Alice's inbox
+  type: http
+  seq: 8
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: GET
+  url: "{{provider_mgmt}}/edrs/{{uip_parent_transfer_id}}/dataaddress?auto_refresh=true"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_transfer_id")) {
+          throw new Error("No EDR yet: send 10/06 and 10/07 first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("endpoint is the receiver's data plane (consumer)", function () { expect(b.endpoint).to.equal(bru.getEnvVar("dataplane_internal") + "/consumer"); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        if (b.endpoint && b.authorization) {
+          bru.setVar("uip_parent_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+          bru.setVar("uip_parent_token", b.authorization);
+        }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`GET /v4/edrs/{transfer}/dataaddress`).
+
+  **What:** the endpoint of **Alice's** data plane and a token her siglet issued for this contract.

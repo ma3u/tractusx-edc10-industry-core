@@ -1,0 +1,79 @@
+info:
+  name: 17-Bob cannot sign for another purpose
+  type: http
+  seq: 17
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/edrs"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+            "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+            "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+            "https://w3id.org/edc/connector/management/v2"
+          ],
+        "@type": "ContractRequest",
+        "counterPartyAddress": "{{consumer_dsp}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "policy": {
+          "@id": "{{uip_parent_offer_id}}",
+          "@type": "Offer",
+          "assigner": "{{consumer_did}}",
+          "target": "{{uip_parent_asset_id}}",
+          "permission": [
+            {
+              "action": "use",
+              "constraint": [ { "and": [
+                { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.qualityNotification:1"] }
+              ] } ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_offer_id")) {
+          throw new Error("No inbox offer yet: send 10/05 first.");
+        }
+    - type: after-response
+      code: |-
+        // The negotiation starts (200) and fails at Alice's connector: wait for its final state.
+        const id = res.getBody()["@id"];
+        let state = "";
+        for (let i = 0; i < 20 && ["TERMINATED", "FINALIZED"].indexOf(state) < 0; i++) {
+          await bru.sleep(1000);
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("provider_mgmt") + "/contractnegotiations/" + id + "/state",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          });
+          state = (r && r.data && r.data.state) || "";
+        }
+        bru.setVar("uip_wrong_state", state);
+    - type: tests
+      code: |-
+        test("negotiation accepted for processing (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("negotiation TERMINATED, no agreement", function () { expect(bru.getVar("uip_wrong_state")).to.equal("TERMINATED"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** Bob asks for the inbox under `cx.core.qualityNotification:1`, which Alice did not offer: her connector terminates the negotiation.

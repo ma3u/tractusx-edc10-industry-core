@@ -1,0 +1,63 @@
+info:
+  name: 12-A forged sender is refused (403)
+  type: http
+  seq: 12
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - dataplane
+
+http:
+  method: POST
+  url: "{{uip_parent_endpoint}}"
+  headers:
+    - name: Authorization
+      value: "{{uip_parent_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "header": {
+          "messageId": "{{uip_forged_message_id}}",
+          "context": "IndustryCore-UniqueIDPush-ConnectToParent:2.1.0",
+          "sentDateTime": "{{uip_sent}}",
+          "senderBpn": "{{partner_bpn}}",
+          "receiverBpn": "{{consumer_bpn}}",
+          "version": "3.0.0"
+        },
+        "content": {
+          "digitalTwinType": "PartInstance",
+          "listOfItems": [
+            {
+              "catenaXId": "{{uip_item_id}}",
+              "manufacturerId": "{{provider_bpn}}",
+              "manufacturerPartId": "{{uip_part_id}}",
+              "customerPartId": "{{uip_customer_part_id}}",
+              "partInstanceId": "{{uip_serial}}"
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_token")) {
+          throw new Error("No token yet: send 10/08 first.");
+        }
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        bru.setVar("uip_forged_message_id", hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12));
+    - type: tests
+      code: |-
+        test("403: the header names Charlie, the data plane names Bob", function () { expect(res.getStatus()).to.equal(403); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** Bob writes Charlie's BPN into `header.senderBpn`. Alice's data plane sets `Edc-Bpn` from the contract (Bob), the inbox compares the two and refuses (403). The header alone proves nothing; the contract does.

@@ -1,0 +1,56 @@
+info:
+  name: 10-Alice's backend has it, from Bob
+  type: http
+  seq: 10
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - inbox
+
+http:
+  method: GET
+  url: "{{uniqueid_inbox}}/{{consumer_bpn}}/uniqueidpush/received?messageId={{uip_parent_message_id}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_message_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: after-response
+      code: |-
+        const e = res.getBody() || {};
+        bru.setVar("uip_parent_agreement_asset", "");
+        if (e.agreementId) {
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("consumer_mgmt") + "/contractagreements/" + e.agreementId,
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          }).catch(function (err) { return { data: {} }; });
+          bru.setVar("uip_parent_agreement_asset", (r && r.data && r.data.assetId) || "");
+        }
+    - type: tests
+      code: |-
+        const e = res.getBody() || {};
+        const item = (((e.notification || {}).content || {}).listOfItems || [])[0] || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("a connect-to-parent notification", function () { expect(e.kind).to.equal("connect-to-parent"); });
+        test("Edc-Bpn is Bob: set by Alice's data plane from the contract", function () { expect(e.edcBpn).to.equal(bru.getEnvVar("provider_bpn")); });
+        test("it came under Alice's agreement for this inbox", function () { expect(bru.getVar("uip_parent_agreement_asset")).to.equal(bru.getVar("uip_parent_asset_id")); });
+        test("the item arrived as sent", function () {
+          expect(item.catenaXId).to.equal(bru.getVar("uip_item_id"));
+          expect(item.partInstanceId).to.equal(bru.getVar("uip_serial"));
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice's application → her inbox backend (`GET /<BPN>/uniqueidpush/received`, `localhost:19083`), then her connector (`GET /v4/contractagreements/{id}`).
+
+  **What:** what arrived, and from whom: the `Edc-Bpn` the data plane set (never the client) and the agreement the token belonged to, which is Alice's agreement for this inbox.

@@ -1,0 +1,41 @@
+info:
+  name: 22-Get the address and token of Bob's inbox
+  type: http
+  seq: 22
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/edrs/{{uip_child_transfer_id}}/dataaddress?auto_refresh=true"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_child_transfer_id")) {
+          throw new Error("No EDR yet: send 10/20 and 10/21 first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("endpoint is the receiver's data plane (provider)", function () { expect(b.endpoint).to.equal(bru.getEnvVar("dataplane_internal") + "/provider"); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        if (b.endpoint && b.authorization) {
+          bru.setVar("uip_child_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+          bru.setVar("uip_child_token", b.authorization);
+        }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the endpoint of Bob's data plane and a token for the connect-to-child inbox.

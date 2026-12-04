@@ -1,0 +1,52 @@
+info:
+  name: 26-Alice and Bob withdraw the inbox offers
+  type: http
+  seq: 26
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{consumer_mgmt}}/contractdefinitions/{{uip_parent_contract_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_contract_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: after-response
+      code: |-
+        // the rest: Bob's offer, and the four policies
+        const h = { "X-Api-Key": bru.getEnvVar("connector_api_key") };
+        const del = async function (mgmt, kind, id) {
+          const r = await bru.sendRequest({ method: "DELETE", url: bru.getEnvVar(mgmt) + "/" + kind + "/" + bru.getVar(id), headers: h })
+            .catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+          return r && r.status;
+        };
+        const codes = [
+          await del("provider_mgmt", "contractdefinitions", "uip_child_contract_id"),
+          await del("consumer_mgmt", "policydefinitions", "uip_parent_access_id"),
+          await del("consumer_mgmt", "policydefinitions", "uip_parent_usage_id"),
+          await del("provider_mgmt", "policydefinitions", "uip_child_access_id"),
+          await del("provider_mgmt", "policydefinitions", "uip_child_usage_id")
+        ];
+        bru.setVar("uip_cleanup_codes", codes.join(","));
+    - type: tests
+      code: |-
+        test("Alice's offer deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+        test("Bob's offer and the four policies deleted (204 each)", function () { expect(bru.getVar("uip_cleanup_codes")).to.equal("204,204,204,204,204"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** both inbox offers and their policies are withdrawn: nobody can sign for the inboxes any more.

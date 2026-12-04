@@ -1,0 +1,61 @@
+info:
+  name: 05-Bob finds Alice's inbox in her catalog by type
+  type: http
+  seq: 5
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/catalog/request"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{consumer_dsp}}",
+        "counterPartyId": "{{consumer_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "'http://purl.org/dc/terms/type'.'@id'", "operator": "=", "operandRight": "https://w3id.org/catenax/taxonomy#UniqueIdPushConnectToParentNotification" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_asset_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: tests
+      code: |-
+        const ds = [].concat(res.getBody().dataset || []);
+        const mine = ds.filter(function (d) { return (d["@id"] || d.id) === bru.getVar("uip_parent_asset_id"); });
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("every dataset found is a parent inbox", function () {
+          ds.forEach(function (d) { expect(JSON.stringify(d)).to.contain("UniqueIdPushConnectToParentNotification"); });
+        });
+        test("this run's inbox is offered", function () { expect(mine.length).to.equal(1); });
+        test("cx-common:version is 2.1", function () { expect(mine[0]["https://w3id.org/catenax/ontology/common#version"]).to.equal("2.1"); });
+        test("offer carries the Industry Core usage purpose", function () { expect(JSON.stringify(mine[0].hasPolicy)).to.contain("cx.core.industrycore:1"); });
+        bru.setVar("uip_parent_offer_id", [].concat(mine[0].hasPolicy)[0]["@id"]);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob (the supplier, the **sender**) → his connector (`POST /v4/catalog/request`) → Alice's connector over DSP.
+
+  **What:** Bob does not know Alice's asset id; he filters her catalog by `dct:type`, the way the KIT makes notification inboxes discoverable. The offer's `cx-common:version` tells him which API version Alice accepts.

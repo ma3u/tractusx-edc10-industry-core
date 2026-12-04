@@ -97,10 +97,13 @@ FOLDER_TAGS = {
     "07-Cleanup": ["journey", "cleanup"],
     "08-Negotiation-step-by-step": ["standalone"],
     "09-Registry-API": ["standalone"],
+    "10-Unique-ID-Push": ["standalone", "unique-id-push"],
 }
 # requests that check a refusal or what must stay hidden; every folder of 03 is negative
 NEGATIVE = {("04-Partner", 5), ("04-Partner", 6), ("04-Partner", 7),
-            ("08-Negotiation-step-by-step", 23), ("09-Registry-API", 12), ("09-Registry-API", 13)}
+            ("08-Negotiation-step-by-step", 23), ("09-Registry-API", 12), ("09-Registry-API", 13),
+            ("10-Unique-ID-Push", 11), ("10-Unique-ID-Push", 12), ("10-Unique-ID-Push", 13), ("10-Unique-ID-Push", 14),
+            ("10-Unique-ID-Push", 15), ("10-Unique-ID-Push", 16), ("10-Unique-ID-Push", 17), ("10-Unique-ID-Push", 24)}
 
 
 def tags_for(folder, seq, url):
@@ -114,6 +117,10 @@ def tags_for(folder, seq, url):
         tags.append("dataplane")
     if url.startswith("{{data_server}}"):
         tags.append("submodel-server")
+    if url.startswith("{{uip_"):
+        tags.append("dataplane")
+    if url.startswith("{{uniqueid_inbox}}"):
+        tags.append("inbox")
     return list(dict.fromkeys(tags))
 
 
@@ -187,7 +194,7 @@ def purpose(p):
     return '{ "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["%s"] }' % p
 
 
-def edr_request(offer_var, asset_var, purpose_id, dsp="{{provider_dsp}}"):
+def edr_request(offer_var, asset_var, purpose_id, dsp="{{provider_dsp}}", assigner="{{provider_did}}"):
     return f'''{{
   "@context": {POLICY_CTX},
   "@type": "ContractRequest",
@@ -196,7 +203,7 @@ def edr_request(offer_var, asset_var, purpose_id, dsp="{{provider_dsp}}"):
   "policy": {{
     "@id": "{{{{{offer_var}}}}}",
     "@type": "Offer",
-    "assigner": "{{{{provider_did}}}}",
+    "assigner": "{assigner}",
     "target": "{{{{{asset_var}}}}}",
     "permission": [
       {{
@@ -290,12 +297,12 @@ def edr_query(prefix):
 }}'''
 
 
-def catalog_body(criteria, dsp="{{provider_dsp}}"):
+def catalog_body(criteria, dsp="{{provider_dsp}}", counterparty="{{provider_did}}"):
     return f'''{{
   "@context": [ {MGMT_CTX} ],
   "@type": "CatalogRequest",
   "counterPartyAddress": "{dsp}",
-  "counterPartyId": "{{{{provider_did}}}}",
+  "counterPartyId": "{counterparty}",
   "protocol": "dataspace-protocol-http:2025-1",
   "querySpec": {{
     "@type": "QuerySpec",
@@ -2118,6 +2125,478 @@ test("gone: GET answers 404", function () { expect(Number(bru.getVar("reg_gone_s
         docs="**Who:** Bob → his registry (`DELETE /shell-descriptors/{base64url id}`).")
 
 
+# ---------------------------------------------------------------------------------------------------------------- 10
+UIP = "10-Unique-ID-Push"
+TAXO = "https://w3id.org/catenax/taxonomy#"
+CX_VERSION = "https://w3id.org/catenax/ontology/common#version"
+UIP_TYPE = {"parent": TAXO + "UniqueIdPushConnectToParentNotification", "child": TAXO + "UniqueIdPushConnectToChildNotification"}
+UIP_PURPOSE = "cx.core.industrycore:1"
+folder(UIP, 11, """
+# 10 · Unique ID Push: notifications through the data plane (Industry Core KIT, API 2.1.0)
+
+A supplier tells its customer the Catena-X id of a part it delivered (**connect-to-parent**), and a customer tells its
+supplier which assembly a part went into (**connect-to-child**). The **receiver** offers an inbox as a connector asset
+(`dct:type` = `cx-taxo:UniqueIdPushConnectToParentNotification` or `…ConnectToChildNotification`,
+`cx-common:version` 2.1, usage purpose `cx.core.industrycore:1`); the **sender** negotiates for it and POSTs the
+notification through the receiver's data plane. Here the roles of 01–07 turn round for the first part: Alice provides,
+Bob consumes.
+
+```
+connect-to-parent    Bob (supplier) ── DSP: catalog, contract ──▶ Alice's connector
+                     Bob ── POST + token ──▶ Alice's data plane ── Edc-Bpn: Bob ──▶ Alice's inbox (uniqueid-inbox)
+connect-to-child     Alice (customer) ── the same, the other way ──▶ Bob's inbox
+```
+
+The inbox answers as the KIT's OpenAPI says: 201 (the data plane delivers it as 200), 400 malformed, 403 the header's
+sender is not the one the data plane names, 409 the same messageId again, 422 not for this receiver.
+The folder needs nothing else: 01 creates fresh ids. 27 requests.
+""")
+UIP_IDS = '''// Fresh ids for this folder, so it runs on its own and again and again.
+const run = Date.now().toString(36);
+const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+bru.setVar("uip_run", run);
+["parent", "child"].forEach(function (k) {
+  bru.setVar("uip_" + k + "_asset_id", "uip-" + k + "-" + run);
+  bru.setVar("uip_" + k + "_access_id", "uip-" + k + "-access-" + run);
+  bru.setVar("uip_" + k + "_usage_id", "uip-" + k + "-usage-" + run);
+  bru.setVar("uip_" + k + "_contract_id", "uip-" + k + "-contract-" + run);
+  bru.setVar("uip_" + k + "_message_id", uuid());
+  ["offer_id", "negotiation_id", "transfer_id", "agreement_id", "endpoint", "token", "edr_ready", "poll_attempt", "offered"]
+    .forEach(function (v) { bru.setVar("uip_" + k + "_" + v, ""); });
+});
+bru.setVar("uip_item_id", "urn:uuid:" + uuid());       // Bob's serialized part, delivered to Alice (the child)
+bru.setVar("uip_assembly_id", "urn:uuid:" + uuid());   // Alice's assembly it went into (the parent)
+bru.setVar("uip_part_id", "IC-PART-" + run.toUpperCase());
+bru.setVar("uip_customer_part_id", "CUST-" + run.toUpperCase());
+bru.setVar("uip_serial", "SN-" + run.toUpperCase() + "-1");
+bru.setVar("uip_sent", new Date().toISOString());'''
+
+
+def uip_new_message(var):
+    """Pre-request script line: a fresh messageId in <var>."""
+    return ('const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };\n'
+            f'bru.setVar("{var}", hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12));')
+
+
+def uip_parent_note(message="{{uip_parent_message_id}}", sender="{{provider_bpn}}", receiver="{{consumer_bpn}}",
+                    context="IndustryCore-UniqueIDPush-ConnectToParent:2.1.0", items=True):
+    listing = '''"listOfItems": [
+      {
+        "catenaXId": "{{uip_item_id}}",
+        "manufacturerId": "{{provider_bpn}}",
+        "manufacturerPartId": "{{uip_part_id}}",
+        "customerPartId": "{{uip_customer_part_id}}",
+        "partInstanceId": "{{uip_serial}}"
+      }
+    ]''' if items else '"information": "no listOfItems"'
+    return f'''{{
+  "header": {{
+    "messageId": "{message}",
+    "context": "{context}",
+    "sentDateTime": "{{{{uip_sent}}}}",
+    "senderBpn": "{sender}",
+    "receiverBpn": "{receiver}",
+    "version": "3.0.0"
+  }},
+  "content": {{
+    "digitalTwinType": "PartInstance",
+    {listing}
+  }}
+}}'''
+
+
+def uip_asset(k, owner_bpn):
+    return f'''{{
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+  "@type": "Asset",
+  "@id": "{{{{uip_{k}_asset_id}}}}",
+  "properties": {{
+    "description": "Unique ID Push inbox ({'connect-to-parent' if k == 'parent' else 'connect-to-child'})",
+    "http://purl.org/dc/terms/type": {{ "@id": "{UIP_TYPE[k]}" }},
+    "{CX_VERSION}": "2.1"
+  }},
+  "dataAddress": {{
+    "@type": "DataAddress",
+    "type": "HttpData",
+    "baseUrl": "{{{{uniqueid_inbox_internal}}}}/{{{{{owner_bpn}}}}}/uniqueidpush/connect-to-{k}",
+    "proxyPath": "false",
+    "proxyQueryParams": "false",
+    "proxyMethod": "true",
+    "proxyBody": "true"
+  }}
+}}'''
+
+
+def uip_catalog_tests(k):
+    return f'''const ds = [].concat(res.getBody().dataset || []);
+const mine = ds.filter(function (d) {{ return (d["@id"] || d.id) === bru.getVar("uip_{k}_asset_id"); }});
+test("status 200", function () {{ expect(res.getStatus()).to.equal(200); }});
+test("every dataset found is a {k} inbox", function () {{
+  ds.forEach(function (d) {{ expect(JSON.stringify(d)).to.contain("{UIP_TYPE[k].split('#')[1]}"); }});
+}});
+test("this run's inbox is offered", function () {{ expect(mine.length).to.equal(1); }});
+test("cx-common:version is 2.1", function () {{ expect(mine[0]["{CX_VERSION}"]).to.equal("2.1"); }});
+test("offer carries the Industry Core usage purpose", function () {{ expect(JSON.stringify(mine[0].hasPolicy)).to.contain("{UIP_PURPOSE}"); }});
+bru.setVar("uip_{k}_offer_id", [].concat(mine[0].hasPolicy)[0]["@id"]);'''
+
+
+def uip_address_tests(k, side):
+    return f'''const b = res.getBody() || {{}};
+test("status 200", function () {{ expect(res.getStatus()).to.equal(200); }});
+test("endpoint is the receiver's data plane ({side})", function () {{ expect(b.endpoint).to.equal(bru.getEnvVar("dataplane_internal") + "/{side}"); }});
+test("token present", function () {{ expect(b.authorization).to.be.a("string").and.not.empty; }});
+if (b.endpoint && b.authorization) {{
+  bru.setVar("uip_{k}_endpoint", b.endpoint.replace(bru.getEnvVar("dataplane_internal"), bru.getEnvVar("dataplane_public")));
+  bru.setVar("uip_{k}_token", b.authorization);
+}}'''
+
+
+def uip_received(k, mgmt):
+    """After-response script: which agreement the notification came with, from the receiver's connector."""
+    return f'''const e = res.getBody() || {{}};
+bru.setVar("uip_{k}_agreement_asset", "");
+if (e.agreementId) {{
+  const r = await bru.sendRequest({{
+    method: "GET",
+    url: bru.getEnvVar("{mgmt}") + "/contractagreements/" + e.agreementId,
+    headers: {{ "X-Api-Key": bru.getEnvVar("connector_api_key") }}
+  }}).catch(function (err) {{ return {{ data: {{}} }}; }});
+  bru.setVar("uip_{k}_agreement_asset", (r && r.data && r.data.assetId) || "");
+}}'''
+
+
+request(UIP, 1, "Alice offers her connect-to-parent inbox as an asset", "POST", "{{consumer_mgmt}}/assets", headers=API_KEY,
+        body=uip_asset("parent", "consumer_bpn"), before=UIP_IDS,
+        tests='''test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("id matches uip_parent_asset_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("uip_parent_asset_id")); });''',
+        docs="""
+**Who:** Alice (the customer, the **receiver** of connect-to-parent) → her connector (`POST /v4/assets`).
+
+**What:** the inbox as an asset, with the properties the KIT prescribes: `dct:type` =
+`cx-taxo:UniqueIdPushConnectToParentNotification` and `cx-common:version` = `2.1`. The data address is Alice's backend
+(`uniqueid-inbox`, path `/<Alice's BPN>/uniqueidpush/connect-to-parent`); `proxyMethod` and `proxyBody` are on, so the
+sender's POST and its body reach it.
+
+**Script:** fresh ids for the whole folder.
+""")
+request(UIP, 2, "Alice's access policy (her supplier Bob only)", "POST", "{{consumer_mgmt}}/policydefinitions", headers=API_KEY,
+        body=policy("uip_parent_access_id", "access", [MEMBERSHIP, FRAMEWORK,
+                    '{ "leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf", "rightOperand": ["{{provider_bpn}}"] }']),
+        before=need("uip_parent_access_id", "No ids yet: send 10/01 first."),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="""
+**What:** who may see Alice's inbox: Catena-X members under the framework agreement, and of them only her supplier
+Bob. The KIT leaves the access policy to the receiver (all suppliers, or BPN-based).
+""")
+request(UIP, 3, "Alice's usage policy (Industry Core purpose)", "POST", "{{consumer_mgmt}}/policydefinitions", headers=API_KEY,
+        body=policy("uip_parent_usage_id", "use", [MEMBERSHIP, FRAMEWORK, purpose(UIP_PURPOSE)]),
+        before=need("uip_parent_usage_id", "No ids yet: send 10/01 first."),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="""
+**What:** the KIT protects Unique ID Push endpoints with the purpose `cx.core.industrycore:1`. Here the usage policy
+says what the **receiver** does with the notifications; the sender checks it when it negotiates.
+""")
+request(UIP, 4, "Alice offers the inbox", "POST", "{{consumer_mgmt}}/contractdefinitions", headers=API_KEY,
+        body='''{
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+  "@type": "ContractDefinition",
+  "@id": "{{uip_parent_contract_id}}",
+  "accessPolicyId": "{{uip_parent_access_id}}",
+  "contractPolicyId": "{{uip_parent_usage_id}}",
+  "assetsSelector": [
+    { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{uip_parent_asset_id}}" }
+  ]
+}''',
+        before=need("uip_parent_contract_id", "No ids yet: send 10/01 first."),
+        tests='test("created (200)", function () { expect(res.getStatus()).to.equal(200); });',
+        docs="**What:** asset + access policy + usage policy = the inbox offer in Alice's catalog.")
+request(UIP, 5, "Bob finds Alice's inbox in her catalog by type", "POST", "{{provider_mgmt}}/catalog/request", headers=API_KEY,
+        body=catalog_body('{ "@type": "Criterion", "operandLeft": "\'http://purl.org/dc/terms/type\'.\'@id\'", "operator": "=", "operandRight": "%s" }' % UIP_TYPE["parent"],
+                          dsp="{{consumer_dsp}}", counterparty="{{consumer_did}}"),
+        before=need("uip_parent_asset_id", "No ids yet: send 10/01 first."),
+        tests=uip_catalog_tests("parent"),
+        docs="""
+**Who:** Bob (the supplier, the **sender**) → his connector (`POST /v4/catalog/request`) → Alice's connector over DSP.
+
+**What:** Bob does not know Alice's asset id; he filters her catalog by `dct:type`, the way the KIT makes notification
+inboxes discoverable. The offer's `cx-common:version` tells him which API version Alice accepts.
+""")
+request(UIP, 6, "Bob checks the usage purpose and signs (EDR)", "POST", "{{provider_mgmt}}/edrs", headers=API_KEY,
+        body=edr_request("uip_parent_offer_id", "uip_parent_asset_id", UIP_PURPOSE, dsp="{{consumer_dsp}}", assigner="{{consumer_did}}"),
+        before=need("uip_parent_offer_id", "No inbox offer yet: send 10/05 first."),
+        tests='''test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
+bru.setVar("uip_parent_negotiation_id", res.getBody()["@id"]);
+bru.setVar("uip_parent_transfer_id", "");''',
+        docs="""
+**Who:** Bob → his connector (`POST /v4/edrs`) → Alice's connector.
+
+**What:** contract negotiation and transfer in one go, the roles turned round: **Alice's** connector checks **Bob's**
+credentials, and Bob's connector keeps the EDR for Alice's inbox.
+""")
+request(UIP, 7, "Wait for the EDR of Alice's inbox", "POST", "{{provider_mgmt}}/edrs/request", headers=API_KEY,
+        body=edr_query("uip_parent"),
+        before=need("uip_parent_negotiation_id", "No negotiation yet: send 10/06 first.") + '\nbru.setVar("uip_parent_transfer_id", "");',
+        after=wait_edr("uip_parent", mgmt="provider_mgmt"),
+        tests='''test("EDR ready (after " + bru.getVar("uip_parent_poll_attempt") + " request(s))", function () { expect(bru.getVar("uip_parent_edr_ready")).to.equal("yes"); });
+test("contract agreed", function () { expect(bru.getVar("uip_parent_agreement_id")).to.be.a("string").and.not.empty; });''',
+        docs="**What:** waits until the contract is agreed and Bob holds the EDR; one Send is enough.")
+request(UIP, 8, "Get the address and token of Alice's inbox", "GET",
+        "{{provider_mgmt}}/edrs/{{uip_parent_transfer_id}}/dataaddress?auto_refresh=true", headers=API_KEY,
+        before=need("uip_parent_transfer_id", "No EDR yet: send 10/06 and 10/07 first."),
+        tests=uip_address_tests("parent", "consumer"),
+        docs="""
+**Who:** Bob → his connector (`GET /v4/edrs/{transfer}/dataaddress`).
+
+**What:** the endpoint of **Alice's** data plane and a token her siglet issued for this contract.
+""")
+request(UIP, 9, "Bob pushes the Unique ID (connect-to-parent)", "POST", "{{uip_parent_endpoint}}",
+        headers=[("Authorization", "{{uip_parent_token}}")], body=uip_parent_note(),
+        before=need("uip_parent_token", "No token yet: send 10/08 first."),
+        tests='''test("accepted: 201 from the inbox, delivered as 200 by the data plane", function () { expect(res.getStatus()).to.equal(200); });
+test("the inbox confirms this messageId", function () { expect(res.getBody().received).to.equal(bru.getVar("uip_parent_message_id")); });''',
+        docs="""
+**Who:** Bob → **Alice's data plane** (token checked by her siglet) → Alice's inbox.
+
+**What:** the connect-to-parent notification: header (Message Header 3.0.0, `context`
+`IndustryCore-UniqueIDPush-ConnectToParent:2.1.0`) and one serialized part Bob delivered: its Catena-X id, his BPN and
+part number, Alice's part number for it, the serial number. Alice can now use the twin id without looking it up in Bob's
+registry.
+""")
+request(UIP, 10, "Alice's backend has it, from Bob", "GET",
+        "{{uniqueid_inbox}}/{{consumer_bpn}}/uniqueidpush/received?messageId={{uip_parent_message_id}}",
+        before=need("uip_parent_message_id", "No ids yet: send 10/01 first."),
+        after=uip_received("parent", "consumer_mgmt"),
+        tests='''const e = res.getBody() || {};
+const item = (((e.notification || {}).content || {}).listOfItems || [])[0] || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("a connect-to-parent notification", function () { expect(e.kind).to.equal("connect-to-parent"); });
+test("Edc-Bpn is Bob: set by Alice's data plane from the contract", function () { expect(e.edcBpn).to.equal(bru.getEnvVar("provider_bpn")); });
+test("it came under Alice's agreement for this inbox", function () { expect(bru.getVar("uip_parent_agreement_asset")).to.equal(bru.getVar("uip_parent_asset_id")); });
+test("the item arrived as sent", function () {
+  expect(item.catenaXId).to.equal(bru.getVar("uip_item_id"));
+  expect(item.partInstanceId).to.equal(bru.getVar("uip_serial"));
+});''',
+        docs="""
+**Who:** Alice's application → her inbox backend (`GET /<BPN>/uniqueidpush/received`, `localhost:19083`), then her
+connector (`GET /v4/contractagreements/{id}`).
+
+**What:** what arrived, and from whom: the `Edc-Bpn` the data plane set (never the client) and the agreement the token
+belonged to, which is Alice's agreement for this inbox.
+""")
+request(UIP, 11, "The same message twice is refused (409)", "POST", "{{uip_parent_endpoint}}",
+        headers=[("Authorization", "{{uip_parent_token}}")], body=uip_parent_note(),
+        before=need("uip_parent_token", "No token yet: send 10/08 first."),
+        tests='test("409: this messageId was received already", function () { expect(res.getStatus()).to.equal(409); });',
+        docs="**What:** a messageId must never be reused; the inbox refuses the same notification again (409).")
+request(UIP, 12, "A forged sender is refused (403)", "POST", "{{uip_parent_endpoint}}",
+        headers=[("Authorization", "{{uip_parent_token}}")],
+        body=uip_parent_note(message="{{uip_forged_message_id}}", sender="{{partner_bpn}}"),
+        before=need("uip_parent_token", "No token yet: send 10/08 first.") + "\n" + uip_new_message("uip_forged_message_id"),
+        tests='test("403: the header names Charlie, the data plane names Bob", function () { expect(res.getStatus()).to.equal(403); });',
+        docs="""
+**What:** Bob writes Charlie's BPN into `header.senderBpn`. Alice's data plane sets `Edc-Bpn` from the contract (Bob),
+the inbox compares the two and refuses (403). The header alone proves nothing; the contract does.
+""")
+request(UIP, 13, "A notification for another receiver is refused (422)", "POST", "{{uip_parent_endpoint}}",
+        headers=[("Authorization", "{{uip_parent_token}}")],
+        body=uip_parent_note(message="{{uip_other_message_id}}", receiver="{{other_bpn}}"),
+        before=need("uip_parent_token", "No token yet: send 10/08 first.") + "\n" + uip_new_message("uip_other_message_id"),
+        tests='test("422: well formed, but not for Alice", function () { expect(res.getStatus()).to.equal(422); });',
+        docs="**What:** `header.receiverBpn` names another company: syntactically fine, semantically not Alice's (422).")
+request(UIP, 14, "A malformed notification is refused (400)", "POST", "{{uip_parent_endpoint}}",
+        headers=[("Authorization", "{{uip_parent_token}}")],
+        body=uip_parent_note(message="{{uip_bad_message_id}}", items=False),
+        before=need("uip_parent_token", "No token yet: send 10/08 first.") + "\n" + uip_new_message("uip_bad_message_id"),
+        tests='''test("400: content.listOfItems is required", function () { expect(res.getStatus()).to.equal(400); });
+test("the inbox says what is missing", function () { expect(JSON.stringify(res.getBody())).to.contain("listOfItems"); });''',
+        docs="**What:** `content.listOfItems` is required by the OpenAPI; without it the inbox answers 400, through the data plane.")
+request(UIP, 15, "No token, no inbox (401)", "POST", "{{dataplane_public}}/consumer",
+        body=uip_parent_note(message="{{uip_bad_message_id}}"),
+        tests='test("401 without a token", function () { expect(res.getStatus()).to.equal(401); });',
+        docs="**What:** Alice's data plane answers nobody without a token from a contract; the inbox is never reached.")
+request(UIP, 16, "Charlie does not see Alice's inbox", "POST", "{{partner_mgmt}}/catalog/request", headers=API_KEY,
+        body=catalog_body('{ "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{uip_parent_asset_id}}" }',
+                          dsp="{{consumer_dsp}}", counterparty="{{consumer_did}}"),
+        before=need("uip_parent_asset_id", "No ids yet: send 10/01 first."),
+        tests='''test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("no dataset: the access policy names Bob only", function () { expect([].concat(res.getBody().dataset || [])).to.have.length(0); });''',
+        docs="""
+**Who:** Charlie → his connector → Alice's connector over DSP.
+
+**What:** Charlie is not Alice's supplier; her access policy hides the inbox from him, so he cannot even negotiate.
+""")
+request(UIP, 17, "Bob cannot sign for another purpose", "POST", "{{provider_mgmt}}/edrs", headers=API_KEY,
+        body=edr_request("uip_parent_offer_id", "uip_parent_asset_id", "cx.core.qualityNotification:1", dsp="{{consumer_dsp}}", assigner="{{consumer_did}}"),
+        before=need("uip_parent_offer_id", "No inbox offer yet: send 10/05 first."),
+        after='''// The negotiation starts (200) and fails at Alice's connector: wait for its final state.
+const id = res.getBody()["@id"];
+let state = "";
+for (let i = 0; i < 20 && ["TERMINATED", "FINALIZED"].indexOf(state) < 0; i++) {
+  await bru.sleep(1000);
+  const r = await bru.sendRequest({
+    method: "GET",
+    url: bru.getEnvVar("provider_mgmt") + "/contractnegotiations/" + id + "/state",
+    headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+  });
+  state = (r && r.data && r.data.state) || "";
+}
+bru.setVar("uip_wrong_state", state);''',
+        tests='''test("negotiation accepted for processing (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("negotiation TERMINATED, no agreement", function () { expect(bru.getVar("uip_wrong_state")).to.equal("TERMINATED"); });''',
+        docs="**What:** Bob asks for the inbox under `cx.core.qualityNotification:1`, which Alice did not offer: her connector terminates the negotiation.")
+
+request(UIP, 18, "Bob offers his connect-to-child inbox", "POST", "{{provider_mgmt}}/assets", headers=API_KEY,
+        body=uip_asset("child", "provider_bpn"),
+        before=need("uip_child_asset_id", "No ids yet: send 10/01 first.") + '\nbru.setVar("uip_child_offered", "");',
+        after='''// the access policy (Alice only), the usage policy (cx.core.industrycore:1) and the offer, like 10/02-04 on Alice's side
+const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+const mgmt = bru.getEnvVar("provider_mgmt");
+const ctx = [ "https://w3id.org/catenax/2025/9/policy/odrl.jsonld", "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+              "https://w3id.org/edc/connector/management/v2" ];
+const base = [ { leftOperand: "Membership", operator: "eq", rightOperand: "active" },
+               { leftOperand: "FrameworkAgreement", operator: "eq", rightOperand: "DataExchangeGovernance:1.0" } ];
+const pol = function (id, action, extra) {
+  return { "@context": ctx, "@type": "PolicyDefinition", "@id": id,
+           policy: { "@type": "Set", "@id": id, permission: [ { action: action, constraint: [ { and: base.concat([extra]) } ] } ] } };
+};
+const a = await bru.sendRequest({ method: "POST", url: mgmt + "/policydefinitions", headers: headers,
+  data: pol(bru.getVar("uip_child_access_id"), "access", { leftOperand: "BusinessPartnerNumber", operator: "isAnyOf", rightOperand: [ bru.getEnvVar("consumer_bpn") ] }) });
+const u = await bru.sendRequest({ method: "POST", url: mgmt + "/policydefinitions", headers: headers,
+  data: pol(bru.getVar("uip_child_usage_id"), "use", { leftOperand: "UsagePurpose", operator: "isAnyOf", rightOperand: [ "cx.core.industrycore:1" ] }) });
+const c = await bru.sendRequest({ method: "POST", url: mgmt + "/contractdefinitions", headers: headers, data: {
+  "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "ContractDefinition", "@id": bru.getVar("uip_child_contract_id"),
+  accessPolicyId: bru.getVar("uip_child_access_id"), contractPolicyId: bru.getVar("uip_child_usage_id"),
+  assetsSelector: [ { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: bru.getVar("uip_child_asset_id") } ]
+} });
+bru.setVar("uip_child_offered", [a, u, c].every(function (r) { return r && r.status === 200; }) ? "yes" : "no");''',
+        tests='''test("asset created (200)", function () { expect(res.getStatus()).to.equal(200); });
+test("access policy (Alice), usage policy and offer created", function () { expect(bru.getVar("uip_child_offered")).to.equal("yes"); });''',
+        docs="""
+**Who:** Bob (the supplier, now the **receiver**) → his connector.
+
+**What:** connect-to-child goes the other way: the customer tells the supplier which assembly the supplier's part went
+into, so the supplier can update its SingleLevelUsageAsBuilt. Bob offers an inbox typed
+`cx-taxo:UniqueIdPushConnectToChildNotification`, version 2.1, for Alice only, purpose `cx.core.industrycore:1`.
+""")
+request(UIP, 19, "Alice finds Bob's inbox in his catalog by type", "POST", "{{consumer_mgmt}}/catalog/request", headers=API_KEY,
+        body=catalog_body('{ "@type": "Criterion", "operandLeft": "\'http://purl.org/dc/terms/type\'.\'@id\'", "operator": "=", "operandRight": "%s" }' % UIP_TYPE["child"]),
+        before=need("uip_child_asset_id", "No ids yet: send 10/01 first."),
+        tests=uip_catalog_tests("child"),
+        docs="**Who:** Alice → her connector → Bob's connector over DSP. **What:** the same discovery by type, for the child inbox.")
+request(UIP, 20, "Alice signs for Bob's inbox (EDR)", "POST", "{{consumer_mgmt}}/edrs", headers=API_KEY,
+        body=edr_request("uip_child_offer_id", "uip_child_asset_id", UIP_PURPOSE),
+        before=need("uip_child_offer_id", "No inbox offer yet: send 10/19 first."),
+        tests='''test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
+bru.setVar("uip_child_negotiation_id", res.getBody()["@id"]);
+bru.setVar("uip_child_transfer_id", "");''',
+        docs="**What:** contract negotiation and transfer in one go, for Bob's connect-to-child inbox.")
+request(UIP, 21, "Wait for the EDR of Bob's inbox", "POST", "{{consumer_mgmt}}/edrs/request", headers=API_KEY,
+        body=edr_query("uip_child"),
+        before=need("uip_child_negotiation_id", "No negotiation yet: send 10/20 first.") + '\nbru.setVar("uip_child_transfer_id", "");',
+        after=wait_edr("uip_child"),
+        tests='''test("EDR ready (after " + bru.getVar("uip_child_poll_attempt") + " request(s))", function () { expect(bru.getVar("uip_child_edr_ready")).to.equal("yes"); });
+test("contract agreed", function () { expect(bru.getVar("uip_child_agreement_id")).to.be.a("string").and.not.empty; });''',
+        docs="**What:** waits until Alice holds the EDR for Bob's inbox.")
+request(UIP, 22, "Get the address and token of Bob's inbox", "GET",
+        "{{consumer_mgmt}}/edrs/{{uip_child_transfer_id}}/dataaddress?auto_refresh=true", headers=API_KEY,
+        before=need("uip_child_transfer_id", "No EDR yet: send 10/20 and 10/21 first."),
+        tests=uip_address_tests("child", "provider"),
+        docs="**What:** the endpoint of Bob's data plane and a token for the connect-to-child inbox.")
+request(UIP, 23, "Alice tells Bob where his part went (connect-to-child)", "POST", "{{uip_child_endpoint}}",
+        headers=[("Authorization", "{{uip_child_token}}")],
+        body='''{
+  "header": {
+    "messageId": "{{uip_child_message_id}}",
+    "context": "IndustryCore-UniqueIDPush-ConnectToChild:2.1.0",
+    "sentDateTime": "{{uip_sent}}",
+    "senderBpn": "{{consumer_bpn}}",
+    "receiverBpn": "{{provider_bpn}}",
+    "version": "3.0.0"
+  },
+  "content": {
+    "digitalTwinType": "PartInstance",
+    "information": "The serialized part went into an assembly.",
+    "listOfItems": [
+      {
+        "catenaXId": "{{uip_item_id}}",
+        "parentItems": [
+          {
+            "quantity": { "value": 1, "unit": "unit:piece" },
+            "createdOn": "{{uip_sent}}",
+            "lastModifiedOn": "{{uip_sent}}",
+            "isOnlyPotentialParent": false,
+            "businessPartner": "{{consumer_bpn}}",
+            "catenaXId": "{{uip_assembly_id}}"
+          }
+        ]
+      }
+    ]
+  }
+}''',
+        before=need("uip_child_token", "No token yet: send 10/22 first."),
+        tests='''test("accepted: 201 from the inbox, delivered as 200 by the data plane", function () { expect(res.getStatus()).to.equal(200); });
+test("the inbox confirms this messageId", function () { expect(res.getBody().received).to.equal(bru.getVar("uip_child_message_id")); });''',
+        docs="""
+**Who:** Alice → **Bob's data plane** → Bob's inbox.
+
+**What:** the connect-to-child notification: Bob's part (the Catena-X id from 10/09) went into Alice's assembly, as a
+SingleLevelUsageAsBuilt entry (`parentItems`: quantity, dates, Alice's BPN, the assembly's id). Bob can update his
+usage aspect from it.
+""")
+request(UIP, 24, "A connect-to-parent message at the child inbox is refused (400)", "POST", "{{uip_child_endpoint}}",
+        headers=[("Authorization", "{{uip_child_token}}")],
+        body=uip_parent_note(message="{{uip_wrong_kind_message_id}}", sender="{{consumer_bpn}}", receiver="{{provider_bpn}}"),
+        before=need("uip_child_token", "No token yet: send 10/22 first.") + "\n" + uip_new_message("uip_wrong_kind_message_id"),
+        tests='''test("400: the context belongs to the other endpoint", function () { expect(res.getStatus()).to.equal(400); });
+test("the inbox names the context", function () { expect(JSON.stringify(res.getBody())).to.contain("context"); });''',
+        docs="**What:** each endpoint takes its own `context`; a ConnectToParent message sent to the connect-to-child inbox is malformed there (400).")
+request(UIP, 25, "Bob's backend has it, from Alice", "GET",
+        "{{uniqueid_inbox}}/{{provider_bpn}}/uniqueidpush/received?messageId={{uip_child_message_id}}",
+        before=need("uip_child_message_id", "No ids yet: send 10/01 first."),
+        after=uip_received("child", "provider_mgmt"),
+        tests='''const e = res.getBody() || {};
+const item = (((e.notification || {}).content || {}).listOfItems || [])[0] || {};
+const parent = (item.parentItems || [])[0] || {};
+test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+test("a connect-to-child notification", function () { expect(e.kind).to.equal("connect-to-child"); });
+test("Edc-Bpn is Alice: set by Bob's data plane from the contract", function () { expect(e.edcBpn).to.equal(bru.getEnvVar("consumer_bpn")); });
+test("it came under Bob's agreement for this inbox", function () { expect(bru.getVar("uip_child_agreement_asset")).to.equal(bru.getVar("uip_child_asset_id")); });
+test("Bob's part and Alice's assembly arrived as sent", function () {
+  expect(item.catenaXId).to.equal(bru.getVar("uip_item_id"));
+  expect(parent.catenaXId).to.equal(bru.getVar("uip_assembly_id"));
+});''',
+        docs="**Who:** Bob's application → his inbox backend, then his connector. **What:** the notification, its sender as the data plane named it, and its agreement.")
+request(UIP, 26, "Alice and Bob withdraw the inbox offers", "DELETE", "{{consumer_mgmt}}/contractdefinitions/{{uip_parent_contract_id}}",
+        headers=API_KEY, before=need("uip_parent_contract_id", "No ids yet: send 10/01 first."),
+        after='''// the rest: Bob's offer, and the four policies
+const h = { "X-Api-Key": bru.getEnvVar("connector_api_key") };
+const del = async function (mgmt, kind, id) {
+  const r = await bru.sendRequest({ method: "DELETE", url: bru.getEnvVar(mgmt) + "/" + kind + "/" + bru.getVar(id), headers: h })
+    .catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+  return r && r.status;
+};
+const codes = [
+  await del("provider_mgmt", "contractdefinitions", "uip_child_contract_id"),
+  await del("consumer_mgmt", "policydefinitions", "uip_parent_access_id"),
+  await del("consumer_mgmt", "policydefinitions", "uip_parent_usage_id"),
+  await del("provider_mgmt", "policydefinitions", "uip_child_access_id"),
+  await del("provider_mgmt", "policydefinitions", "uip_child_usage_id")
+];
+bru.setVar("uip_cleanup_codes", codes.join(","));''',
+        tests='''test("Alice's offer deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+test("Bob's offer and the four policies deleted (204 each)", function () { expect(bru.getVar("uip_cleanup_codes")).to.equal("204,204,204,204,204"); });''',
+        docs="**What:** both inbox offers and their policies are withdrawn: nobody can sign for the inboxes any more.")
+request(UIP, 27, "The inbox assets stay (409)", "DELETE", "{{consumer_mgmt}}/assets/{{uip_parent_asset_id}}", headers=API_KEY,
+        before=need("uip_parent_asset_id", "No ids yet: send 10/01 first."),
+        after='''const r = await bru.sendRequest({ method: "DELETE", url: bru.getEnvVar("provider_mgmt") + "/assets/" + bru.getVar("uip_child_asset_id"),
+  headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") } }).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+bru.setVar("uip_child_asset_delete", r && r.status);''',
+        tests='''test("Alice's inbox kept (409): an agreement references it", function () { expect(res.getStatus()).to.equal(409); });
+test("Bob's inbox kept (409) too", function () { expect(Number(bru.getVar("uip_child_asset_delete"))).to.equal(409); });''',
+        docs="**What:** both inbox assets are referenced by agreements, so the connectors keep them (409): contracts keep their history.")
+
+
 # ---------------------------------------------------------------------------------------------------------------- env
 env = [("provider_mgmt", "http://127.0.0.1:19181/management/v4"), ("provider_dsp", "http://provider:8082/api/v1/dsp/2025-1"),
        ("provider_did", "did:web:identityhub%3A7083:provider"), ("provider_bpn", "BPNL000000000001"),
@@ -2126,7 +2605,9 @@ env = [("provider_mgmt", "http://127.0.0.1:19181/management/v4"), ("provider_dsp
        ("partner_did", "did:web:identityhub%3A7083:partner"), ("partner_bpn", "BPNL000000000003"), ("other_bpn", "BPNL000000000099"), ("unknown_bpn", "BPNL00000000NONE"),
        ("connector_api_key", "password"), ("dtr_api", "http://127.0.0.1:14243/api/v3"), ("dtr_internal", "http://dtr:4243/api/v3"),
        ("data_server", "http://127.0.0.1:19080"), ("data_server_internal", "http://submodelserver:8080"),
-       ("dataplane_internal", "http://tx-data-proxy:8080"), ("dataplane_public", "http://127.0.0.1:19190")]
+       ("dataplane_internal", "http://tx-data-proxy:8080"), ("dataplane_public", "http://127.0.0.1:19190"),
+       ("consumer_dsp", "http://consumer:8082/api/v1/dsp/2025-1"),
+       ("uniqueid_inbox", "http://127.0.0.1:19083"), ("uniqueid_inbox_internal", "http://uniqueid-inbox:8080")]
 with out(os.path.join(OUT, "environments", "edc10-local.yml")) as f:
     f.write("variables:\n" + "".join(f"  - name: {k}\n    value: {v}\n" for k, v in env))
 

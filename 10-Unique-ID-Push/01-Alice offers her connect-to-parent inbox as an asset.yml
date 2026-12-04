@@ -1,0 +1,78 @@
+info:
+  name: 01-Alice offers her connect-to-parent inbox as an asset
+  type: http
+  seq: 1
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/assets"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "Asset",
+        "@id": "{{uip_parent_asset_id}}",
+        "properties": {
+          "description": "Unique ID Push inbox (connect-to-parent)",
+          "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#UniqueIdPushConnectToParentNotification" },
+          "https://w3id.org/catenax/ontology/common#version": "2.1"
+        },
+        "dataAddress": {
+          "@type": "DataAddress",
+          "type": "HttpData",
+          "baseUrl": "{{uniqueid_inbox_internal}}/{{consumer_bpn}}/uniqueidpush/connect-to-parent",
+          "proxyPath": "false",
+          "proxyQueryParams": "false",
+          "proxyMethod": "true",
+          "proxyBody": "true"
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Fresh ids for this folder, so it runs on its own and again and again.
+        const run = Date.now().toString(36);
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        const uuid = function () { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12); };
+        bru.setVar("uip_run", run);
+        ["parent", "child"].forEach(function (k) {
+          bru.setVar("uip_" + k + "_asset_id", "uip-" + k + "-" + run);
+          bru.setVar("uip_" + k + "_access_id", "uip-" + k + "-access-" + run);
+          bru.setVar("uip_" + k + "_usage_id", "uip-" + k + "-usage-" + run);
+          bru.setVar("uip_" + k + "_contract_id", "uip-" + k + "-contract-" + run);
+          bru.setVar("uip_" + k + "_message_id", uuid());
+          ["offer_id", "negotiation_id", "transfer_id", "agreement_id", "endpoint", "token", "edr_ready", "poll_attempt", "offered"]
+            .forEach(function (v) { bru.setVar("uip_" + k + "_" + v, ""); });
+        });
+        bru.setVar("uip_item_id", "urn:uuid:" + uuid());       // Bob's serialized part, delivered to Alice (the child)
+        bru.setVar("uip_assembly_id", "urn:uuid:" + uuid());   // Alice's assembly it went into (the parent)
+        bru.setVar("uip_part_id", "IC-PART-" + run.toUpperCase());
+        bru.setVar("uip_customer_part_id", "CUST-" + run.toUpperCase());
+        bru.setVar("uip_serial", "SN-" + run.toUpperCase() + "-1");
+        bru.setVar("uip_sent", new Date().toISOString());
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("id matches uip_parent_asset_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("uip_parent_asset_id")); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice (the customer, the **receiver** of connect-to-parent) → her connector (`POST /v4/assets`).
+
+  **What:** the inbox as an asset, with the properties the KIT prescribes: `dct:type` = `cx-taxo:UniqueIdPushConnectToParentNotification` and `cx-common:version` = `2.1`. The data address is Alice's backend (`uniqueid-inbox`, path `/<Alice's BPN>/uniqueidpush/connect-to-parent`); `proxyMethod` and `proxyBody` are on, so the sender's POST and its body reach it.
+
+  **Script:** fresh ids for the whole folder.

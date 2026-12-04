@@ -1,0 +1,40 @@
+info:
+  name: 27-The inbox assets stay (409)
+  type: http
+  seq: 27
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{consumer_mgmt}}/assets/{{uip_parent_asset_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_asset_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: after-response
+      code: |-
+        const r = await bru.sendRequest({ method: "DELETE", url: bru.getEnvVar("provider_mgmt") + "/assets/" + bru.getVar("uip_child_asset_id"),
+          headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") } }).catch(function (e) { return { status: e.status || (e.response && e.response.status) }; });
+        bru.setVar("uip_child_asset_delete", r && r.status);
+    - type: tests
+      code: |-
+        test("Alice's inbox kept (409): an agreement references it", function () { expect(res.getStatus()).to.equal(409); });
+        test("Bob's inbox kept (409) too", function () { expect(Number(bru.getVar("uip_child_asset_delete"))).to.equal(409); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** both inbox assets are referenced by agreements, so the connectors keep them (409): contracts keep their history.

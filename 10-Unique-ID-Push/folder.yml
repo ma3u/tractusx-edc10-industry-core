@@ -1,0 +1,22 @@
+info:
+  name: 10-Unique-ID-Push
+  type: folder
+  seq: 11
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # 10 · Unique ID Push: notifications through the data plane (Industry Core KIT, API 2.1.0)
+
+    A supplier tells its customer the Catena-X id of a part it delivered (**connect-to-parent**), and a customer tells its supplier which assembly a part went into (**connect-to-child**). The **receiver** offers an inbox as a connector asset (`dct:type` = `cx-taxo:UniqueIdPushConnectToParentNotification` or `…ConnectToChildNotification`, `cx-common:version` 2.1, usage purpose `cx.core.industrycore:1`); the **sender** negotiates for it and POSTs the notification through the receiver's data plane. Here the roles of 01–07 turn round for the first part: Alice provides, Bob consumes.
+
+    ```
+    connect-to-parent    Bob (supplier) ── DSP: catalog, contract ──▶ Alice's connector
+                         Bob ── POST + token ──▶ Alice's data plane ── Edc-Bpn: Bob ──▶ Alice's inbox (uniqueid-inbox)
+    connect-to-child     Alice (customer) ── the same, the other way ──▶ Bob's inbox
+    ```
+
+    The inbox answers as the KIT's OpenAPI says: 201 (the data plane delivers it as 200), 400 malformed, 403 the header's sender is not the one the data plane names, 409 the same messageId again, 422 not for this receiver. The folder needs nothing else: 01 creates fresh ids. 27 requests.
+  type: text/markdown

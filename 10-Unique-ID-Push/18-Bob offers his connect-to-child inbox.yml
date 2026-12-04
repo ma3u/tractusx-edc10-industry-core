@@ -1,0 +1,83 @@
+info:
+  name: 18-Bob offers his connect-to-child inbox
+  type: http
+  seq: 18
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/assets"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "Asset",
+        "@id": "{{uip_child_asset_id}}",
+        "properties": {
+          "description": "Unique ID Push inbox (connect-to-child)",
+          "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#UniqueIdPushConnectToChildNotification" },
+          "https://w3id.org/catenax/ontology/common#version": "2.1"
+        },
+        "dataAddress": {
+          "@type": "DataAddress",
+          "type": "HttpData",
+          "baseUrl": "{{uniqueid_inbox_internal}}/{{provider_bpn}}/uniqueidpush/connect-to-child",
+          "proxyPath": "false",
+          "proxyQueryParams": "false",
+          "proxyMethod": "true",
+          "proxyBody": "true"
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_child_asset_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+        bru.setVar("uip_child_offered", "");
+    - type: after-response
+      code: |-
+        // the access policy (Alice only), the usage policy (cx.core.industrycore:1) and the offer, like 10/02-04 on Alice's side
+        const headers = { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" };
+        const mgmt = bru.getEnvVar("provider_mgmt");
+        const ctx = [ "https://w3id.org/catenax/2025/9/policy/odrl.jsonld", "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+                      "https://w3id.org/edc/connector/management/v2" ];
+        const base = [ { leftOperand: "Membership", operator: "eq", rightOperand: "active" },
+                       { leftOperand: "FrameworkAgreement", operator: "eq", rightOperand: "DataExchangeGovernance:1.0" } ];
+        const pol = function (id, action, extra) {
+          return { "@context": ctx, "@type": "PolicyDefinition", "@id": id,
+                   policy: { "@type": "Set", "@id": id, permission: [ { action: action, constraint: [ { and: base.concat([extra]) } ] } ] } };
+        };
+        const a = await bru.sendRequest({ method: "POST", url: mgmt + "/policydefinitions", headers: headers,
+          data: pol(bru.getVar("uip_child_access_id"), "access", { leftOperand: "BusinessPartnerNumber", operator: "isAnyOf", rightOperand: [ bru.getEnvVar("consumer_bpn") ] }) });
+        const u = await bru.sendRequest({ method: "POST", url: mgmt + "/policydefinitions", headers: headers,
+          data: pol(bru.getVar("uip_child_usage_id"), "use", { leftOperand: "UsagePurpose", operator: "isAnyOf", rightOperand: [ "cx.core.industrycore:1" ] }) });
+        const c = await bru.sendRequest({ method: "POST", url: mgmt + "/contractdefinitions", headers: headers, data: {
+          "@context": [ "https://w3id.org/edc/connector/management/v2" ], "@type": "ContractDefinition", "@id": bru.getVar("uip_child_contract_id"),
+          accessPolicyId: bru.getVar("uip_child_access_id"), contractPolicyId: bru.getVar("uip_child_usage_id"),
+          assetsSelector: [ { "@type": "Criterion", operandLeft: "https://w3id.org/edc/v0.0.1/ns/id", operator: "=", operandRight: bru.getVar("uip_child_asset_id") } ]
+        } });
+        bru.setVar("uip_child_offered", [a, u, c].every(function (r) { return r && r.status === 200; }) ? "yes" : "no");
+    - type: tests
+      code: |-
+        test("asset created (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("access policy (Alice), usage policy and offer created", function () { expect(bru.getVar("uip_child_offered")).to.equal("yes"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob (the supplier, now the **receiver**) → his connector.
+
+  **What:** connect-to-child goes the other way: the customer tells the supplier which assembly the supplier's part went into, so the supplier can update its SingleLevelUsageAsBuilt. Bob offers an inbox typed `cx-taxo:UniqueIdPushConnectToChildNotification`, version 2.1, for Alice only, purpose `cx.core.industrycore:1`.

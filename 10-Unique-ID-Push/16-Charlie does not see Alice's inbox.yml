@@ -1,0 +1,53 @@
+info:
+  name: 16-Charlie does not see Alice's inbox
+  type: http
+  seq: 16
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - edc
+
+http:
+  method: POST
+  url: "{{partner_mgmt}}/catalog/request"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{consumer_dsp}}",
+        "counterPartyId": "{{consumer_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "@type": "QuerySpec",
+          "filterExpression": [
+            { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{uip_parent_asset_id}}" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_asset_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no dataset: the access policy names Bob only", function () { expect([].concat(res.getBody().dataset || [])).to.have.length(0); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Charlie → his connector → Alice's connector over DSP.
+
+  **What:** Charlie is not Alice's supplier; her access policy hides the inbox from him, so he cannot even negotiate.

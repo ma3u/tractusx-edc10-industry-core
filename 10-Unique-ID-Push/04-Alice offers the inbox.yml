@@ -1,0 +1,47 @@
+info:
+  name: 04-Alice offers the inbox
+  type: http
+  seq: 4
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/contractdefinitions"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "ContractDefinition",
+        "@id": "{{uip_parent_contract_id}}",
+        "accessPolicyId": "{{uip_parent_access_id}}",
+        "contractPolicyId": "{{uip_parent_usage_id}}",
+        "assetsSelector": [
+          { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{uip_parent_asset_id}}" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_contract_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** asset + access policy + usage policy = the inbox offer in Alice's catalog.

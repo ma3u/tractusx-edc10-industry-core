@@ -32,8 +32,8 @@ docs:
     ## How to use it
     1. Start the stack: `edc-1.0-stack/stack.sh up`.
     2. Select the environment **edc10-local** (top right).
-    3. **Runner → Run** (121 requests, about 100 s), or request by request with *Send*: 00 → 01 → … → 09. Each request's **Docs** tab explains it; **Tests** shows what was checked.
-    4. Only a part: Runner → **Include / Exclude tags**: `smoke` (is the stack up), `standalone` (08 and 09), exclude `standalone` (the journey 00–07), exclude `negative` (no refusals). The connector API key is set once, on the collection (*Auth*); requests inherit it. More in the README.
+    3. **Runner → Run** (148 requests, about 110 s), or request by request with *Send*: 00 → 01 → … → 10. Each request's **Docs** tab explains it; **Tests** shows what was checked.
+    4. Only a part: Runner → **Include / Exclude tags**: `smoke` (is the stack up), `standalone` (08, 09 and 10), exclude `standalone` (the journey 00–07), exclude `negative` (no refusals). The connector API key is set once, on the collection (*Auth*); requests inherit it. More in the README.
 
     ## What is tested
 
@@ -49,6 +49,7 @@ docs:
     | 07-Cleanup | positive | 4 twins, 8 offers and 4 policies removed; referenced assets kept (409) |
     | 08-Negotiation-step-by-step | positive + negative | its own offer; Management API v4 without the EDR shortcut: contract negotiation (state, read, agreement, query), agreements (by id, its negotiation, Bob's copy), transfer (state, read, EDR, data, terminate, query), retired agreement refuses a transfer, reinstated; cleanup |
     | 09-Registry-API | positive + negative | its own twin; the rest of the AAS Registry API: description, PUT twin, submodel descriptors (list, read, PUT, DELETE), asset links (read, add, delete), lookup by asset link (also as Charlie: nothing), submodel URL authorization (unknown URL: 403), twin deleted (404) |
+    | 10-Unique-ID-Push | positive + negative | its own inboxes (`uniqueid-inbox` on the stack). Connect-to-parent with the roles turned round: Alice offers her inbox (`cx-taxo:UniqueIdPushConnectToParentNotification`, version 2.1, Bob only, `cx.core.industrycore:1`), Bob finds it by type, signs and POSTs the notification through Alice's data plane; her backend got it with `Edc-Bpn` = Bob under her agreement. Refused: same messageId (409), another sender in the header (403), another receiver (422), no `listOfItems` (400), no token (401); Charlie does not see the inbox; another purpose: TERMINATED. Connect-to-child: Bob's inbox, Alice pushes a SingleLevelUsageAsBuilt-shaped entry; a ConnectToParent context there: 400. Offers and policies removed, assets kept (409) |
 
     ## Words
     - **Digital twin (AAS shell descriptor)**: the registry entry of a part type or part: its ids (`specificAssetIds`) and submodels.

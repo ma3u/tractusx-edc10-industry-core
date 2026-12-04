@@ -37,3 +37,9 @@ variables:
     value: http://tx-data-proxy:8080
   - name: dataplane_public
     value: http://127.0.0.1:19190
+  - name: consumer_dsp
+    value: http://consumer:8082/api/v1/dsp/2025-1
+  - name: uniqueid_inbox
+    value: http://127.0.0.1:19083
+  - name: uniqueid_inbox_internal
+    value: http://uniqueid-inbox:8080

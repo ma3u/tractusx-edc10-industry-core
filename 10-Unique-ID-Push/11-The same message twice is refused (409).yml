@@ -1,0 +1,61 @@
+info:
+  name: 11-The same message twice is refused (409)
+  type: http
+  seq: 11
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - dataplane
+
+http:
+  method: POST
+  url: "{{uip_parent_endpoint}}"
+  headers:
+    - name: Authorization
+      value: "{{uip_parent_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "header": {
+          "messageId": "{{uip_parent_message_id}}",
+          "context": "IndustryCore-UniqueIDPush-ConnectToParent:2.1.0",
+          "sentDateTime": "{{uip_sent}}",
+          "senderBpn": "{{provider_bpn}}",
+          "receiverBpn": "{{consumer_bpn}}",
+          "version": "3.0.0"
+        },
+        "content": {
+          "digitalTwinType": "PartInstance",
+          "listOfItems": [
+            {
+              "catenaXId": "{{uip_item_id}}",
+              "manufacturerId": "{{provider_bpn}}",
+              "manufacturerPartId": "{{uip_part_id}}",
+              "customerPartId": "{{uip_customer_part_id}}",
+              "partInstanceId": "{{uip_serial}}"
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_token")) {
+          throw new Error("No token yet: send 10/08 first.");
+        }
+    - type: tests
+      code: |-
+        test("409: this messageId was received already", function () { expect(res.getStatus()).to.equal(409); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** a messageId must never be reused; the inbox refuses the same notification again (409).

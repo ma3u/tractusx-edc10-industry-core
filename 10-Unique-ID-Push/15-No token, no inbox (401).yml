@@ -1,0 +1,53 @@
+info:
+  name: 15-No token, no inbox (401)
+  type: http
+  seq: 15
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - dataplane
+
+http:
+  method: POST
+  url: "{{dataplane_public}}/consumer"
+  body:
+    type: json
+    data: |-
+      {
+        "header": {
+          "messageId": "{{uip_bad_message_id}}",
+          "context": "IndustryCore-UniqueIDPush-ConnectToParent:2.1.0",
+          "sentDateTime": "{{uip_sent}}",
+          "senderBpn": "{{provider_bpn}}",
+          "receiverBpn": "{{consumer_bpn}}",
+          "version": "3.0.0"
+        },
+        "content": {
+          "digitalTwinType": "PartInstance",
+          "listOfItems": [
+            {
+              "catenaXId": "{{uip_item_id}}",
+              "manufacturerId": "{{provider_bpn}}",
+              "manufacturerPartId": "{{uip_part_id}}",
+              "customerPartId": "{{uip_customer_part_id}}",
+              "partInstanceId": "{{uip_serial}}"
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("401 without a token", function () { expect(res.getStatus()).to.equal(401); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** Alice's data plane answers nobody without a token from a contract; the inbox is never reached.

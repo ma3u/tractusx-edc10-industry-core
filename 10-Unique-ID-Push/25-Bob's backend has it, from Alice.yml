@@ -1,0 +1,55 @@
+info:
+  name: 25-Bob's backend has it, from Alice
+  type: http
+  seq: 25
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - inbox
+
+http:
+  method: GET
+  url: "{{uniqueid_inbox}}/{{provider_bpn}}/uniqueidpush/received?messageId={{uip_child_message_id}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_child_message_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: after-response
+      code: |-
+        const e = res.getBody() || {};
+        bru.setVar("uip_child_agreement_asset", "");
+        if (e.agreementId) {
+          const r = await bru.sendRequest({
+            method: "GET",
+            url: bru.getEnvVar("provider_mgmt") + "/contractagreements/" + e.agreementId,
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key") }
+          }).catch(function (err) { return { data: {} }; });
+          bru.setVar("uip_child_agreement_asset", (r && r.data && r.data.assetId) || "");
+        }
+    - type: tests
+      code: |-
+        const e = res.getBody() || {};
+        const item = (((e.notification || {}).content || {}).listOfItems || [])[0] || {};
+        const parent = (item.parentItems || [])[0] || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("a connect-to-child notification", function () { expect(e.kind).to.equal("connect-to-child"); });
+        test("Edc-Bpn is Alice: set by Bob's data plane from the contract", function () { expect(e.edcBpn).to.equal(bru.getEnvVar("consumer_bpn")); });
+        test("it came under Bob's agreement for this inbox", function () { expect(bru.getVar("uip_child_agreement_asset")).to.equal(bru.getVar("uip_child_asset_id")); });
+        test("Bob's part and Alice's assembly arrived as sent", function () {
+          expect(item.catenaXId).to.equal(bru.getVar("uip_item_id"));
+          expect(parent.catenaXId).to.equal(bru.getVar("uip_assembly_id"));
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob's application → his inbox backend, then his connector. **What:** the notification, its sender as the data plane named it, and its agreement.

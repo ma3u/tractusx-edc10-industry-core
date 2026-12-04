@@ -1,0 +1,71 @@
+info:
+  name: 23-Alice tells Bob where his part went (connect-to-child)
+  type: http
+  seq: 23
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - dataplane
+
+http:
+  method: POST
+  url: "{{uip_child_endpoint}}"
+  headers:
+    - name: Authorization
+      value: "{{uip_child_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "header": {
+          "messageId": "{{uip_child_message_id}}",
+          "context": "IndustryCore-UniqueIDPush-ConnectToChild:2.1.0",
+          "sentDateTime": "{{uip_sent}}",
+          "senderBpn": "{{consumer_bpn}}",
+          "receiverBpn": "{{provider_bpn}}",
+          "version": "3.0.0"
+        },
+        "content": {
+          "digitalTwinType": "PartInstance",
+          "information": "The serialized part went into an assembly.",
+          "listOfItems": [
+            {
+              "catenaXId": "{{uip_item_id}}",
+              "parentItems": [
+                {
+                  "quantity": { "value": 1, "unit": "unit:piece" },
+                  "createdOn": "{{uip_sent}}",
+                  "lastModifiedOn": "{{uip_sent}}",
+                  "isOnlyPotentialParent": false,
+                  "businessPartner": "{{consumer_bpn}}",
+                  "catenaXId": "{{uip_assembly_id}}"
+                }
+              ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_child_token")) {
+          throw new Error("No token yet: send 10/22 first.");
+        }
+    - type: tests
+      code: |-
+        test("accepted: 201 from the inbox, delivered as 200 by the data plane", function () { expect(res.getStatus()).to.equal(200); });
+        test("the inbox confirms this messageId", function () { expect(res.getBody().received).to.equal(bru.getVar("uip_child_message_id")); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → **Bob's data plane** → Bob's inbox.
+
+  **What:** the connect-to-child notification: Bob's part (the Catena-X id from 10/09) went into Alice's assembly, as a SingleLevelUsageAsBuilt entry (`parentItems`: quantity, dates, Alice's BPN, the assembly's id). Bob can update his usage aspect from it.

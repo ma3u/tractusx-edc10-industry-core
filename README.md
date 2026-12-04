@@ -2,8 +2,9 @@
 
 The Catena-X **Industry Core** end to end on Tractus-X connectors ported to **Eclipse EDC 1.0.0-RC8**: a part type twin
 with its PartTypeInformation (CX-0126), the bill of material as planned, serialized parts with the bill of material as
-built (CX-0127), the refusals that must hold, and the Management API v4 and the Digital Twin Registry API beyond what
-the journey needs. 121 requests, 271 tests, all passing on the local stack.
+built (CX-0127), Unique ID Push notifications through the receiver's data plane, both ways, the refusals that must
+hold, and the Management API v4 and the Digital Twin Registry API beyond what the journey needs. 148 requests,
+330 tests, all passing on the local stack.
 
 It runs against [`edc-1.0-stack`](https://github.com/ma3u/tractusx-edc10-stack): three connectors (Bob the provider
 `BPNL000000000001`, Alice the consumer `…02`, Charlie the partner `…03`), IdentityHub and IssuerService 1.0, BDRS,
@@ -16,11 +17,11 @@ values.
 
 ```bash
 cd ../../edc-1.0-stack && ./stack.sh up && cd -       # about 2 minutes
-bru run --env edc10-local --sandbox safe -r            # the whole collection, about 100 s
+bru run --env edc10-local --sandbox safe -r            # the whole collection, about 110 s
 ```
 
 In the Bruno app (3.x): open this folder as a collection, select the environment **edc10-local** (top right), then
-**Runner → Run 121 Requests**, or send the requests one by one in order. Every request explains itself in its
+**Runner → Run 148 Requests**, or send the requests one by one in order. Every request explains itself in its
 **Docs** tab; **Tests** shows what it checked.
 
 Before you start, read the collection's *Overview* (click the collection's name): roles, journey, what each folder
@@ -40,6 +41,7 @@ tests, the words (twin, specificAssetId, EDR, `Edc-Bpn`) and the acronyms of all
 | `07-Cleanup` | 18 | twins, offers and policies removed; assets with agreements kept (409) | after 01–06 |
 | `08-Negotiation-step-by-step` | 28 | Management API v4 without the EDR shortcut: negotiation, agreement, transfer, terminate, retire | yes |
 | `09-Registry-API` | 16 | the rest of the AAS Registry API: PUT, submodel descriptors, asset links, lookup by link, authorization | yes |
+| `10-Unique-ID-Push` | 27 | Industry Core notifications: Bob pushes connect-to-parent to Alice's inbox, Alice connect-to-child to Bob's, through the receiver's data plane; 409, 403, 422, 400, 401, unseen by Charlie, wrong purpose | yes |
 
 01 creates fresh ids for a run (twin, part number, assets, policies), so the collection can run again and again. If a
 run stopped half way, send `07-Cleanup` once; otherwise the next `01-Provide` can meet the leftovers (409).
@@ -55,19 +57,20 @@ Every request carries tags. The Runner has **Include tags** and **Exclude tags**
 | You want | Runner | CLI | Requests |
 |---|---|---|---|
 | Is the stack up? | include `smoke` | `--tags=smoke` | 2 |
-| The self-contained folders 08 and 09 | include `standalone` | `--tags=standalone` | 44 |
+| The self-contained folders 08, 09 and 10 | include `standalone` | `--tags=standalone` | 71 |
 | The Industry Core journey (00–07) | exclude `standalone` | `--exclude-tags=standalone` | 77 |
-| Everything but the refusals | exclude `negative` | `--exclude-tags=negative` | 107 |
-| Health check plus 08 and 09 | include `smoke`, `standalone` | `--tags=smoke,standalone` | 46 |
+| Everything but the refusals | exclude `negative` | `--exclude-tags=negative` | 126 |
+| Health check plus 08, 09 and 10 | include `smoke`, `standalone` | `--tags=smoke,standalone` | 73 |
 
 | Tag | Meaning |
 |---|---|
 | `smoke` | 00-Preflight: the stack answers |
-| `journey` / `standalone` | 00–07 depend on each other / 08 and 09 need nothing else |
+| `journey` / `standalone` | 00–07 depend on each other / 08, 09 and 10 need nothing else |
 | `positive` / `negative` | it must work / it must be refused or stay hidden |
 | `cx-0126` / `cx-0127` | Industry Core: Part Type / Serialized Part |
+| `unique-id-push` | 10: Unique ID Push (Industry Core KIT, API 2.1.0) |
 | `cleanup` | 07-Cleanup |
-| `edc`, `dtr`, `dataplane`, `submodel-server` | the component the request talks to |
+| `edc`, `dtr`, `dataplane`, `submodel-server`, `inbox` | the component the request talks to (`inbox`: the stack's `uniqueid-inbox`) |
 
 A tag that selects the middle of the journey (`cx-0127`, `negative` on their own) needs `01-Provide` and `02-Consume`
 first; run those, then the tag.

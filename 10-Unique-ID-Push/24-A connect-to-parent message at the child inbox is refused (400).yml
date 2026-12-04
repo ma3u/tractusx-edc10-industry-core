@@ -1,0 +1,64 @@
+info:
+  name: 24-A connect-to-parent message at the child inbox is refused (400)
+  type: http
+  seq: 24
+  tags:
+    - standalone
+    - unique-id-push
+    - negative
+    - dataplane
+
+http:
+  method: POST
+  url: "{{uip_child_endpoint}}"
+  headers:
+    - name: Authorization
+      value: "{{uip_child_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "header": {
+          "messageId": "{{uip_wrong_kind_message_id}}",
+          "context": "IndustryCore-UniqueIDPush-ConnectToParent:2.1.0",
+          "sentDateTime": "{{uip_sent}}",
+          "senderBpn": "{{consumer_bpn}}",
+          "receiverBpn": "{{provider_bpn}}",
+          "version": "3.0.0"
+        },
+        "content": {
+          "digitalTwinType": "PartInstance",
+          "listOfItems": [
+            {
+              "catenaXId": "{{uip_item_id}}",
+              "manufacturerId": "{{provider_bpn}}",
+              "manufacturerPartId": "{{uip_part_id}}",
+              "customerPartId": "{{uip_customer_part_id}}",
+              "partInstanceId": "{{uip_serial}}"
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_child_token")) {
+          throw new Error("No token yet: send 10/22 first.");
+        }
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        bru.setVar("uip_wrong_kind_message_id", hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12));
+    - type: tests
+      code: |-
+        test("400: the context belongs to the other endpoint", function () { expect(res.getStatus()).to.equal(400); });
+        test("the inbox names the context", function () { expect(JSON.stringify(res.getBody())).to.contain("context"); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** each endpoint takes its own `context`; a ConnectToParent message sent to the connect-to-child inbox is malformed there (400).

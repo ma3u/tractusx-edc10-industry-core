@@ -1,0 +1,76 @@
+info:
+  name: 07-Wait for the EDR of Alice's inbox
+  type: http
+  seq: 7
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/edrs/request"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "QuerySpec",
+        "filterExpression": [
+          { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": "{{uip_parent_negotiation_id}}" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_negotiation_id")) {
+          throw new Error("No negotiation yet: send 10/06 first.");
+        }
+        bru.setVar("uip_parent_transfer_id", "");
+    - type: after-response
+      code: |-
+        // Negotiation and transfer take a few seconds: ask the consumer connector again, up to 20 times, 2 s apart.
+        function pick(rows) {
+          if (Array.isArray(rows) && rows.length > 0) {
+            bru.setVar("uip_parent_transfer_id", rows[0].transferProcessId);
+            bru.setVar("uip_parent_agreement_id", rows[0].agreementId);
+            return true;
+          }
+          return false;
+        }
+        let attempt = 1;
+        let ready = pick(res.getBody());
+        while (!ready && attempt < 20) {
+          await bru.sleep(2000);
+          attempt += 1;
+          const r = await bru.sendRequest({
+            method: "POST",
+            url: bru.getEnvVar("provider_mgmt") + "/edrs/request",
+            headers: { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" },
+            data: {
+              "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+              "@type": "QuerySpec",
+              "filterExpression": [ { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": bru.getVar("uip_parent_negotiation_id") } ]
+            }
+          });
+          ready = pick(r && r.data);
+        }
+        bru.setVar("uip_parent_poll_attempt", attempt);
+        bru.setVar("uip_parent_edr_ready", ready ? "yes" : "no");
+    - type: tests
+      code: |-
+        test("EDR ready (after " + bru.getVar("uip_parent_poll_attempt") + " request(s))", function () { expect(bru.getVar("uip_parent_edr_ready")).to.equal("yes"); });
+        test("contract agreed", function () { expect(bru.getVar("uip_parent_agreement_id")).to.be.a("string").and.not.empty; });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** waits until the contract is agreed and Bob holds the EDR; one Send is enough.

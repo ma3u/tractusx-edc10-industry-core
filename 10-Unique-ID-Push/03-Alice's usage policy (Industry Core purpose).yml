@@ -1,0 +1,60 @@
+info:
+  name: 03-Alice's usage policy (Industry Core purpose)
+  type: http
+  seq: 3
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/policydefinitions"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+            "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+            "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+            "https://w3id.org/edc/connector/management/v2"
+          ],
+        "@type": "PolicyDefinition",
+        "@id": "{{uip_parent_usage_id}}",
+        "policy": {
+          "@type": "Set",
+          "@id": "{{uip_parent_usage_id}}",
+          "permission": [
+            {
+              "action": "use",
+              "constraint": [ { "and": [
+              { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+              { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+              { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+              ] } ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_usage_id")) {
+          throw new Error("No ids yet: send 10/01 first.");
+        }
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the KIT protects Unique ID Push endpoints with the purpose `cx.core.industrycore:1`. Here the usage policy says what the **receiver** does with the notifications; the sender checks it when it negotiates.

@@ -1,0 +1,67 @@
+info:
+  name: 06-Bob checks the usage purpose and signs (EDR)
+  type: http
+  seq: 6
+  tags:
+    - standalone
+    - unique-id-push
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/edrs"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+            "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+            "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+            "https://w3id.org/edc/connector/management/v2"
+          ],
+        "@type": "ContractRequest",
+        "counterPartyAddress": "{{consumer_dsp}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "policy": {
+          "@id": "{{uip_parent_offer_id}}",
+          "@type": "Offer",
+          "assigner": "{{consumer_did}}",
+          "target": "{{uip_parent_asset_id}}",
+          "permission": [
+            {
+              "action": "use",
+              "constraint": [ { "and": [
+                { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+              ] } ]
+            }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("uip_parent_offer_id")) {
+          throw new Error("No inbox offer yet: send 10/05 first.");
+        }
+    - type: tests
+      code: |-
+        test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
+        bru.setVar("uip_parent_negotiation_id", res.getBody()["@id"]);
+        bru.setVar("uip_parent_transfer_id", "");
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/edrs`) → Alice's connector.
+
+  **What:** contract negotiation and transfer in one go, the roles turned round: **Alice's** connector checks **Bob's** credentials, and Bob's connector keeps the EDR for Alice's inbox.
